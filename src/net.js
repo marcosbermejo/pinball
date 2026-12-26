@@ -1,76 +1,96 @@
-// Red: WebSocket contra nuestro servidor (carpeta server/), que reenvía los mensajes al rival.
+// Red: WebSocket contra nuestro servidor (carpeta server/).
 // La URL del servidor se configura con VITE_SERVER_URL (en Vercel); en local usa el puerto 8080.
 //
-// Con ?sala=nombre se juega en otra sala (por defecto "principal").
+// Formas de entrar: partida rápida (cola), crear sala privada o unirse con un código.
+// Cada pestaña tiene una identidad de jugador (pid) que sobrevive a recargas: con ella el servidor
+// sabe que eres tú al reconectar y te devuelve tu plaza.
 
-const RETRY_MS = 2000;
+const RETRY_MS = 1500;
+const FATAL = new Set(['not-found', 'replaced', 'bad-request', 'full']);
 
-const roomName =
-  (new URLSearchParams(location.search).get('sala') || 'principal')
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '')
-    .slice(0, 32) || 'principal';
+const PID_KEY = 'pinpals-pid';
+export const playerId =
+  sessionStorage.getItem(PID_KEY) ||
+  (() => {
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(PID_KEY, id);
+    return id;
+  })();
 
-function serverUrl() {
+function serverBase() {
   const fromEnv = import.meta.env.VITE_SERVER_URL;
-  const base = fromEnv || `ws://${location.hostname}:8080`;
-  return `${base.replace(/\/$/, '')}/?sala=${encodeURIComponent(roomName)}`;
+  return (fromEnv || `ws://${location.hostname}:8080`).replace(/\/$/, '');
 }
 
 export class Net {
   constructor() {
     this.ws = null;
-    this.slot = null; // 1 o 2
-    this.status = 'signaling'; // signaling | waiting | connected | full | error
+    this.mode = null; // { type: 'quick' } | { type: 'create' } | { type: 'code', code }
+    this.role = null; // 'player' | 'spectator'
+    this.slot = null; // 1 o 2 si eres jugador
+    this.code = null;
+    this.room = null; // último estado de la sala que mandó el servidor
     this.rtt = null;
-    this.peerPresent = false;
-    this.handlers = { status: () => {}, message: () => {} };
+    this.handlers = {};
     this.pingTimer = null;
+    this.stopped = false;
   }
 
   on(event, fn) {
     this.handlers[event] = fn;
   }
 
-  setStatus(status, detail) {
-    this.status = status;
-    this.handlers.status(status, detail);
+  emit(event, ...args) {
+    this.handlers[event]?.(...args);
   }
 
-  start() {
+  join(mode) {
+    this.mode = mode;
+    this.stopped = false;
     this.connect();
   }
 
-  connect() {
-    this.setStatus('signaling');
-    const ws = new WebSocket(serverUrl());
-    this.ws = ws;
-    let opened = false;
+  leave() {
+    this.stopped = true;
+    clearInterval(this.pingTimer);
+    this.ws?.close();
+    this.ws = null;
+  }
 
-    ws.onopen = () => {
-      opened = true;
-    };
+  connect() {
+    const q = new URLSearchParams({ pid: playerId });
+    if (this.mode.type === 'quick') q.set('quick', '1');
+    else if (this.mode.type === 'create') q.set('create', '1');
+    else q.set('sala', this.mode.code);
+
+    this.emit('status', 'connecting');
+    const ws = new WebSocket(`${serverBase()}/?${q}`);
+    this.ws = ws;
 
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
       switch (msg.k) {
         case 'welcome':
-          this.slot = msg.slot;
-          this.setStatus('waiting');
+          this.role = msg.role;
+          this.slot = msg.slot ?? null;
+          this.code = msg.code;
+          this.mode = { type: 'code', code: msg.code }; // si se corta, volvemos a esta sala
+          if (this.role === 'player') this.startPing();
+          this.emit('welcome', msg);
           break;
-        case 'peer':
-          this.peerPresent = msg.present;
-          this.rtt = null;
-          if (msg.present) {
-            this.setStatus('connected');
-            this.startPing();
-          } else {
-            clearInterval(this.pingTimer);
-            this.setStatus('waiting');
-          }
+        case 'room': {
+          const wasOnline = this.rivalOnline;
+          this.room = msg;
+          if (wasOnline && !this.rivalOnline) this.rtt = null;
+          this.emit('room', msg);
           break;
-        case 'full':
-          this.setStatus('full');
+        }
+        case 'queued':
+          this.emit('queued');
+          break;
+        case 'error':
+          if (FATAL.has(msg.code)) this.stopped = true;
+          this.emit('error', msg.code);
           break;
         case 'ping':
           this.send({ k: 'pong', t: msg.t });
@@ -81,33 +101,45 @@ export class Net {
           break;
         }
         default:
-          this.handlers.message(msg, performance.now());
+          this.emit('message', msg, performance.now());
       }
     };
 
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
-      this.peerPresent = false;
       this.rtt = null;
       clearInterval(this.pingTimer);
-      const wasFull = this.status === 'full';
-      if (!wasFull) this.setStatus(opened ? 'signaling' : 'error');
-      setTimeout(() => this.connect(), wasFull ? RETRY_MS * 2 : RETRY_MS);
+      if (this.stopped) return;
+      this.emit('status', 'reconnecting');
+      setTimeout(() => !this.stopped && this.connect(), RETRY_MS);
     };
   }
 
   // El ping va al rival y vuelve: mide el tiempo real de ida y vuelta entre los dos jugadores.
   startPing() {
     clearInterval(this.pingTimer);
-    this.pingTimer = setInterval(() => this.send({ k: 'ping', t: performance.now() }), 500);
+    this.pingTimer = setInterval(() => this.rivalOnline && this.send({ k: 'ping', t: performance.now() }), 500);
   }
 
   send(msg) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+    if (this.open) this.ws.send(JSON.stringify(msg));
+  }
+
+  get open() {
+    return !!this.ws && this.ws.readyState === WebSocket.OPEN;
+  }
+
+  get rival() {
+    if (!this.room || this.role !== 'player') return null;
+    return this.room.players[this.slot === 1 ? 1 : 0];
+  }
+
+  get rivalOnline() {
+    return !!this.rival?.online;
   }
 
   get connected() {
-    return this.peerPresent && !!this.ws && this.ws.readyState === WebSocket.OPEN;
+    return this.open && this.rivalOnline;
   }
 }

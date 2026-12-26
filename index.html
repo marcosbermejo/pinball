@@ -9,23 +9,55 @@
     <div id="app"></div>
 
     <div class="score-panel half-left">
-      <span class="label" id="my-slot">TÚ</span>
-      <span class="value" id="my-score">0</span>
+      <span class="label" id="left-label">TÚ</span>
+      <span class="value" id="left-score">0</span>
     </div>
     <div class="score-panel half-right rival">
-      <span class="label" id="rival-slot">RIVAL</span>
-      <span class="value" id="rival-score">—</span>
+      <span class="label" id="right-label">RIVAL</span>
+      <span class="value" id="right-score">—</span>
+    </div>
+
+    <div id="room-bar" class="hidden">
+      <span>SALA <b id="room-code">—</b></span>
+      <button id="copy-link">Copiar enlace</button>
+      <span title="Espectadores">👁 <b id="spectators">0</b></span>
     </div>
 
     <div class="divider"></div>
-    <div id="remote-overlay" class="half-right">Conectando…</div>
+    <div id="overlay-left" class="overlay half-left hidden"></div>
+    <div id="overlay-right" class="overlay half-right hidden"></div>
     <div id="message" class="half-left hidden"></div>
     <div id="toast" class="half-left"></div>
-    <div id="net">Conectando…</div>
+    <div id="net" class="hidden"></div>
+    <div id="modal" class="hidden"></div>
 
-    <div id="help">
+    <div id="help" class="hidden">
       <kbd>Z</kbd> / <kbd>←</kbd> flipper izq. · <kbd>/</kbd> / <kbd>→</kbd> flipper der. · <kbd>Espacio</kbd> lanzador
     </div>
+
+    <div id="lobby">
+      <div class="lobby-card">
+        <h1>PINPALS</h1>
+        <p class="tagline">Pinball 1 contra 1 en tiempo real</p>
+
+        <button id="btn-quick" class="primary">Partida rápida</button>
+        <div id="searching" class="hidden">
+          Buscando rival…
+          <button id="btn-cancel" class="link">Cancelar</button>
+        </div>
+
+        <div class="sep"><span>o juega con alguien concreto</span></div>
+
+        <button id="btn-create">Crear sala privada</button>
+        <form id="join-form">
+          <input id="code-input" maxlength="5" placeholder="CÓDIGO" autocomplete="off" spellcheck="false" />
+          <button type="submit">Unirse</button>
+        </form>
+        <p id="lobby-error"></p>
+        <p class="hint">Si entras a una sala que ya tiene dos jugadores, la verás como espectador.</p>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
