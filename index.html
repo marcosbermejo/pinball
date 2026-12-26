@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Pinpals</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div class="score-panel half-left">
+      <span class="label" id="my-slot">TÚ</span>
+      <span class="value" id="my-score">0</span>
+    </div>
+    <div class="score-panel half-right rival">
+      <span class="label" id="rival-slot">RIVAL</span>
+      <span class="value" id="rival-score">—</span>
+    </div>
+
+    <div class="divider"></div>
+    <div id="remote-overlay" class="half-right">Conectando…</div>
+    <div id="message" class="half-left hidden"></div>
+    <div id="net">Conectando…</div>
+
+    <div id="help">
+      <kbd>Z</kbd> / <kbd>←</kbd> flipper izq. · <kbd>/</kbd> / <kbd>→</kbd> flipper der. · <kbd>Espacio</kbd> lanzador
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

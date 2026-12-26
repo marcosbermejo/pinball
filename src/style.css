@@ -1,0 +1,147 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #07070f;
+  color: #e8ecff;
+  font-family: system-ui, -apple-system, sans-serif;
+  user-select: none;
+  touch-action: none;
+}
+
+#app canvas {
+  display: block;
+}
+
+.half-left,
+.half-right {
+  position: fixed;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.half-left {
+  left: 25%;
+}
+.half-right {
+  left: 75%;
+}
+
+.divider {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-1px);
+  background: linear-gradient(transparent, rgba(150, 180, 255, 0.35), transparent);
+  pointer-events: none;
+}
+
+.score-panel {
+  top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 150px;
+  padding: 8px 20px;
+  border-radius: 14px;
+  background: rgba(10, 12, 30, 0.6);
+  border: 1px solid rgba(120, 180, 255, 0.3);
+  backdrop-filter: blur(6px);
+}
+
+.label {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  opacity: 0.7;
+}
+
+.value {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #7fe3ff;
+  text-shadow: 0 0 12px rgba(80, 200, 255, 0.6);
+}
+
+.rival {
+  border-color: rgba(255, 170, 80, 0.35);
+}
+.rival .value {
+  color: #ffb45a;
+  text-shadow: 0 0 12px rgba(255, 150, 40, 0.6);
+}
+
+#remote-overlay {
+  top: 45%;
+  padding: 14px 24px;
+  border-radius: 12px;
+  background: rgba(10, 12, 30, 0.8);
+  font-size: 18px;
+  transition: opacity 0.3s;
+}
+
+#message {
+  bottom: 54px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(10, 12, 30, 0.75);
+  font-size: 14px;
+  white-space: nowrap;
+  transition: opacity 0.3s;
+}
+
+.hidden {
+  opacity: 0;
+}
+
+#net {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(10, 12, 30, 0.8);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#net .good {
+  color: #6dff9c;
+}
+#net .ok {
+  color: #ffd45a;
+}
+#net .bad {
+  color: #ff6b6b;
+}
+
+#help {
+  position: fixed;
+  bottom: 14px;
+  left: 12px;
+  font-size: 11px;
+  opacity: 0.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 1100px) {
+  #help {
+    display: none;
+  }
+}
+
+kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  font-family: inherit;
+}
