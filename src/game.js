@@ -4,10 +4,13 @@
 //
 // Regla PVP: cuando pierdes una bola tuya, al rival le llega una bola gratis (dorada).
 // Si el rival pierde esa bola gratis, no vuelve: simplemente desaparece.
+// Cada jugador tiene BALLS bolas propias; está eliminado cuando no le queda ninguna, ni en la
+// cola ni en la mesa (una bola gratis en juego le mantiene vivo).
 import { Ball } from './physics.js';
 import { buildTable, ballStart, inPlungerLane, TABLE } from './table.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
+export const BALLS = 3;
 
 // ¿Hay alguna bola parada en el fondo del lanzador? Entonces no cabe otra.
 const laneBlocked = (balls) => balls.some((b) => b.x > TABLE.laneX && b.y < 12);
@@ -18,12 +21,17 @@ export class LocalTable {
     this.world = this.table.world;
     this.plungerSeg = this.world.segments.find((s) => s.id === 'plunger');
     this.kickers = this.world.segments.filter((s) => s.kick || s.oneWay);
-    this.state = { balls: this.world.balls, score: 0, drains: 0, plungerCharge: 0, charging: false };
+    this.state = { balls: this.world.balls, score: 0, ballsLeft: BALLS, out: false, plungerCharge: 0, charging: false };
     this.queue = []; // bolas propias esperando a que el lanzador quede libre
+    this.round = 1;
+    // Fase de la partida (la decide el servidor). Solo se puede lanzar en 'playing';
+    // en 'over' la mesa se congela.
+    this.phase = 'waiting';
     this.onChange = () => {};
     this.onMessage = () => {};
     this.onToast = () => {};
     this.onBallLost = () => {}; // se perdió una bola propia: hay que regalársela al rival
+    this.onOut = () => {}; // te has quedado sin bolas
 
     this.world.on((type, obj) => {
       obj.hits = (obj.hits || 0) + 1;
@@ -31,6 +39,40 @@ export class LocalTable {
       if (type === 'slingshot') this.addScore(10);
     });
     this.queueBall('own');
+  }
+
+  // Nueva ronda (revancha): mesa limpia, 3 bolas y marcador a cero.
+  reset(round) {
+    this.round = round;
+    this.world.balls.length = 0;
+    this.queue = [];
+    Object.assign(this.state, { score: 0, ballsLeft: BALLS, out: false, plungerCharge: 0, charging: false });
+    this.queueBall('own');
+    this.onChange();
+  }
+
+  // Al volver tras recargar la página, el servidor nos dice cómo íbamos.
+  restore(score, ballsLeft) {
+    const st = this.state;
+    if (score > st.score) st.score = score;
+    if (ballsLeft < st.ballsLeft) {
+      st.ballsLeft = ballsLeft;
+      if (ballsLeft === 0) {
+        this.world.balls.length = 0;
+        this.queue = [];
+        this.checkOut();
+      }
+    }
+    this.onChange();
+  }
+
+  checkOut() {
+    const st = this.state;
+    if (st.out || st.ballsLeft > 0 || this.world.balls.length || this.queue.length) return;
+    st.out = true;
+    st.charging = false;
+    this.onMessage('');
+    this.onOut();
   }
 
   addScore(points) {
@@ -55,6 +97,7 @@ export class LocalTable {
   // Llega una bola regalada por el rival: cae directamente en la parte alta de la mesa,
   // con un pequeño empujón aleatorio para que no sea siempre igual.
   receiveGift() {
+    if (this.state.out || this.phase !== 'playing') return; // a un eliminado no le resucita
     const ball = new Ball(-2 + (Math.random() * 2 - 1) * 10, 92, TABLE.ballRadius, { gift: true });
     ball.vx = (Math.random() * 2 - 1) * 20;
     ball.vy = -10;
@@ -68,11 +111,12 @@ export class LocalTable {
     if (ball.gift) {
       this.onToast('Bola gratis perdida', 'lost');
     } else {
-      // Bola propia: va al rival y a ti te sale otra (de momento son ilimitadas).
-      this.state.drains++;
-      this.onBallLost();
-      this.queueBall('own');
+      // Bola propia: va al rival y, si te quedan, te sale otra.
+      this.state.ballsLeft--;
+      this.onBallLost(this.state.ballsLeft);
+      if (this.state.ballsLeft > 0) this.queueBall('own');
     }
+    this.checkOut();
     this.onChange();
   }
 
@@ -85,7 +129,7 @@ export class LocalTable {
   }
 
   startCharge() {
-    if (this.laneBall()) this.state.charging = true;
+    if (this.phase === 'playing' && this.laneBall()) this.state.charging = true;
   }
 
   releasePlunger() {
@@ -104,6 +148,7 @@ export class LocalTable {
   }
 
   update(dt) {
+    if (this.phase === 'over') return; // partida terminada: mesa congelada
     const st = this.state;
     if (st.charging) st.plungerCharge = Math.min(1, st.plungerCharge + dt * 1.4);
     this.plungerSeg.ay = this.plungerSeg.by = TABLE.plungerY - st.plungerCharge * 4;
@@ -115,7 +160,7 @@ export class LocalTable {
 
     // Si una bola vuelve a quedarse parada en el lanzador, recuérdale al jugador cómo lanzar.
     const waiting = this.world.balls.find((b) => inPlungerLane(b) && Math.abs(b.vy) < 1);
-    if (waiting && !this.waitingLaunch && !st.charging) {
+    if (waiting && !this.waitingLaunch && !st.charging && this.phase === 'playing') {
       this.onMessage(waiting.gift ? '¡Bola gratis! Mantén ESPACIO para lanzarla' : 'Mantén ESPACIO para cargar el lanzador');
     }
     this.waitingLaunch = !!waiting;
@@ -128,6 +173,8 @@ export class LocalTable {
     return {
       k: 'snap',
       t: r(t),
+      r: this.round,
+      n: this.state.ballsLeft,
       b: this.world.balls.map((b) => [b.id, r(b.x), r(b.y), b.gift ? 1 : 0]),
       f: [r(f.left.angle), r(f.right.angle)],
       p: r(this.state.plungerCharge),
@@ -142,7 +189,8 @@ export class RemoteTable {
     this.table = buildTable();
     this.world = this.table.world;
     this.kickers = this.world.segments.filter((s) => s.kick || s.oneWay);
-    this.state = { balls: [], score: 0, plungerCharge: 0 };
+    this.state = { balls: [], score: 0, ballsLeft: BALLS, plungerCharge: 0 };
+    this.round = 1;
     this.buffer = []; // snapshots ordenados por tiempo del emisor
     this.offsets = []; // (llegada - envío) recientes, para estimar el desfase de relojes
     this.lastHits = null;
@@ -156,6 +204,7 @@ export class RemoteTable {
   }
 
   push(snap, recvTime) {
+    if (snap.r !== undefined && snap.r !== this.round) return; // de otra ronda
     const last = this.buffer[this.buffer.length - 1];
     if (last && snap.t <= last.t) return; // descartamos los atrasados
     this.buffer.push(snap);
@@ -211,6 +260,7 @@ export class RemoteTable {
     this.table.flippers.right.angle = lerp(a.f[1], b.f[1], t);
     this.state.plungerCharge = lerp(a.p, b.p, t);
     this.state.score = b.s;
+    if (typeof b.n === 'number') this.state.ballsLeft = b.n;
 
     // Destellos: si sube el contador de impactos, encendemos ese elemento.
     const objs = [...this.world.bumpers, ...this.kickers];

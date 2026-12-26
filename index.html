@@ -11,14 +11,19 @@
     <div class="score-panel half-left">
       <span class="label" id="left-label">TÚ</span>
       <span class="value" id="left-score">0</span>
+      <span class="balls" id="left-balls"></span>
     </div>
     <div class="score-panel half-right rival">
       <span class="label" id="right-label">RIVAL</span>
       <span class="value" id="right-score">—</span>
+      <span class="balls" id="right-balls"></span>
     </div>
 
+    <div id="clock" class="hidden">3:00</div>
+    <div id="countdown" class="hidden"></div>
+
     <div id="room-bar" class="hidden">
-      <span>SALA <b id="room-code">—</b></span>
+      <button id="room-code" title="Mostrar u ocultar el código de la sala">Ver código</button>
       <button id="copy-link">Copiar enlace</button>
       <span title="Espectadores">👁 <b id="spectators">0</b></span>
     </div>

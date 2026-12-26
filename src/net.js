@@ -63,6 +63,7 @@ export class Net {
     else if (this.mode.type === 'create') q.set('create', '1');
     else q.set('sala', this.mode.code);
 
+    this.ready = false; // hasta el "welcome" no mandamos snapshots
     this.emit('status', 'connecting');
     const ws = new WebSocket(`${serverBase()}/?${q}`);
     this.ws = ws;
@@ -75,6 +76,7 @@ export class Net {
           this.slot = msg.slot ?? null;
           this.code = msg.code;
           this.mode = { type: 'code', code: msg.code }; // si se corta, volvemos a esta sala
+          this.ready = true;
           if (this.role === 'player') this.startPing();
           this.emit('welcome', msg);
           break;

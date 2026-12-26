@@ -1,5 +1,5 @@
 import './style.css';
-import { LocalTable, RemoteTable } from './game.js';
+import { LocalTable, RemoteTable, BALLS } from './game.js';
 import { SplitRenderer, THEMES } from './render.js';
 import { Net } from './net.js';
 
@@ -20,6 +20,10 @@ const hud = {
   leftScore: $('left-score'),
   rightLabel: $('right-label'),
   rightScore: $('right-score'),
+  leftBalls: $('left-balls'),
+  rightBalls: $('right-balls'),
+  clock: $('clock'),
+  countdown: $('countdown'),
   overlayLeft: $('overlay-left'),
   overlayRight: $('overlay-right'),
   modal: $('modal'),
@@ -41,6 +45,8 @@ const game = {
   local: null, // LocalTable (solo jugador)
   remotes: {}, // slot -> RemoteTable (rival, o las dos mesas si eres espectador)
   views: [], // [{ table, state }] en orden izquierda, derecha
+  // Partida según el servidor. Los instantes van en performance.now() de este navegador.
+  match: { phase: 'waiting', round: 1, startAt: 0, endAt: 0, duration: 180_000, result: null },
 };
 
 function setupGame(role, slot) {
@@ -85,21 +91,36 @@ function toast(text, kind = '') {
   toastTimer = setTimeout(() => (hud.toast.className = 'half-left'), 2200);
 }
 
+// Bolas que le quedan a un jugador: ●●○ (o "SIN BOLAS").
+function renderBalls(el, left, out) {
+  const key = out ? 'out' : String(left);
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.classList.toggle('out', !!out);
+  if (out) el.textContent = 'SIN BOLAS';
+  else {
+    el.innerHTML = Array.from({ length: BALLS }, (_, i) => (i < left ? '●' : '<span class="gone">●</span>')).join('');
+  }
+}
+
 function wireLocal(local) {
-  local.onChange = () => (hud.leftScore.textContent = fmt(local.state.score));
+  local.onChange = () => {
+    hud.leftScore.textContent = fmt(local.state.score);
+    renderBalls(hud.leftBalls, local.state.ballsLeft, local.state.out);
+  };
   local.onMessage = (text) => {
     hud.msg.textContent = text;
     show(hud.msg, !!text);
   };
   local.onToast = toast;
   // Pierdes una bola propia -> se la regalamos al rival (el WebSocket garantiza que llega).
-  local.onBallLost = () => {
-    if (net.connected) {
-      net.send({ k: 'gift' });
-      toast('Has perdido la bola: el rival recibe una bola gratis', 'lost');
-    } else toast('Bola perdida', 'lost');
+  local.onBallLost = (left) => {
+    const rivalAlive = net.connected && !net.rival?.out && game.match.phase === 'playing';
+    if (rivalAlive) net.send({ k: 'gift' });
+    const rest = left === 0 ? 'Era tu última bola' : `Te quedan ${left}`;
+    toast(rivalAlive ? `Bola perdida: el rival recibe una bola gratis · ${rest}` : `Bola perdida · ${rest}`, 'lost');
   };
-  local.onMessage('Mantén ESPACIO para cargar el lanzador');
+  local.onOut = () => toast('Te has quedado sin bolas', 'lost');
   local.onChange();
 }
 
@@ -147,11 +168,22 @@ async function copyLink(button) {
   }
 }
 hud.copyLink.onclick = () => copyLink(hud.copyLink);
+hud.roomCode.onclick = () => {
+  const reveal = !hud.roomCode.classList.contains('revealed');
+  hud.roomCode.classList.toggle('revealed', reveal);
+  hud.roomCode.textContent = reveal ? `Sala ${net.code}` : 'Ver código';
+  hud.roomCode.blur();
+};
 // Los botones que se crean dentro de los avisos (copiar enlace, volver al inicio).
 document.addEventListener('click', (e) => {
   const action = e.target.dataset?.action;
   if (action === 'copy') copyLink(e.target);
   if (action === 'lobby') showLobby();
+  if (action === 'rematch') {
+    net.send({ k: 'rematch' });
+    e.target.disabled = true;
+    e.target.textContent = 'Esperando al rival…';
+  }
 });
 
 // ---------- Eventos de red ----------
@@ -162,13 +194,17 @@ net.on('welcome', (msg) => {
   show(hud.searching, false);
   history.replaceState(null, '', `?sala=${msg.code}`);
   setupGame(msg.role, msg.slot);
-  // Si recargaste la página, el servidor te devuelve tu puntuación.
-  if (game.local && msg.score > game.local.state.score) {
-    game.local.state.score = msg.score;
-    game.local.onChange();
+  // Si recargaste la página, el servidor te devuelve cómo ibas en la ronda actual.
+  if (game.local) {
+    if (msg.round !== game.local.round) game.local.reset(msg.round);
+    game.local.restore(msg.score, msg.balls);
+    // Ya estamos en la ronda buena: que el primer estado de la sala no lo tome por una revancha.
+    game.match.round = msg.round;
+    for (const r of Object.values(game.remotes)) r.round = msg.round;
   }
   show(hud.roomBar, true);
-  hud.roomCode.textContent = msg.code;
+  hud.roomCode.textContent = 'Ver código';
+  hud.roomCode.classList.remove('revealed');
 });
 
 net.on('error', (code) => {
@@ -193,6 +229,7 @@ net.on('status', (status) => {
 
 net.on('room', (room) => {
   hud.spectators.textContent = room.spectators;
+  applyMatch(room);
   renderRoom(room);
 });
 
@@ -215,13 +252,129 @@ function showModal(html) {
   show(hud.modal, true);
 }
 
+// ---------- Partida: fases, reloj y resultado ----------
+function applyMatch(room) {
+  const m = room.match;
+  const now = performance.now();
+  const prev = game.match;
+  // Revancha: empieza una ronda nueva, todo a cero.
+  if (m.round !== prev.round) {
+    game.local?.reset(m.round);
+    for (const r of Object.values(game.remotes)) {
+      r.reset();
+      r.round = m.round;
+      r.state.score = 0;
+      r.state.ballsLeft = BALLS;
+    }
+  }
+  if (prev.phase !== 'playing' && m.phase === 'playing') goFlash = now; // "¡YA!"
+  game.match = {
+    phase: m.phase,
+    round: m.round,
+    startAt: now + m.startsIn,
+    endAt: now + m.endsIn,
+    duration: m.duration,
+    result: m.result,
+  };
+  const local = game.local;
+  if (local) {
+    const started = local.phase !== 'playing' && m.phase === 'playing';
+    local.phase = m.phase;
+    if (started) {
+      local.waitingLaunch = false; // vuelve a enseñar "Mantén ESPACIO…"
+      local.onMessage('');
+    }
+    if (m.phase === 'over') {
+      for (const side of ['left', 'right']) local.setFlipper(side, false);
+      local.state.charging = false;
+    }
+  }
+  if (m.phase === 'waiting' && local) {
+    hud.msg.textContent = 'La partida empieza cuando llegue tu rival';
+    show(hud.msg, true);
+  } else if (m.phase === 'countdown' && local) show(hud.msg, false);
+  else if (m.phase === 'over') show(hud.msg, game.role === 'spectator');
+}
+
+let goFlash = -1e9;
+function updateClock(now) {
+  const m = game.match;
+  if (!game.role) return;
+  show(hud.clock, true);
+  if (m.phase === 'over' && hud.clock.dataset.round === String(m.round)) {
+    hud.clock.classList.remove('low');
+    show(hud.countdown, false);
+    return; // partida terminada: el reloj se queda donde estaba
+  }
+  hud.clock.dataset.round = m.round;
+  const ms = m.phase === 'waiting' ? m.duration : m.phase === 'over' ? 0 : m.phase === 'countdown' ? m.duration : m.endAt - now;
+  const secs = Math.max(0, Math.ceil(ms / 1000));
+  hud.clock.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  hud.clock.classList.toggle('low', m.phase === 'playing' && secs <= 30);
+
+  let big = '';
+  if (m.phase === 'countdown') big = String(Math.max(1, Math.ceil((m.startAt - now) / 1000)));
+  else if (m.phase === 'playing' && now - goFlash < 800) big = '¡YA!';
+  if (hud.countdown.textContent !== big) hud.countdown.textContent = big;
+  show(hud.countdown, !!big);
+}
+
+function resultHtml(room) {
+  const { winner, reason } = room.match.result;
+  const [p1, p2] = room.players;
+  const player = game.role === 'player';
+  const me = player ? room.players[net.slot - 1] : null;
+  const rival = player ? room.players[net.slot === 1 ? 1 : 0] : null;
+  const name = (slot) => (player ? (slot === net.slot ? 'Tú' : 'El rival') : `J${slot}`);
+
+  let title;
+  let cls = '';
+  if (winner === 0) title = 'Empate';
+  else if (!player) title = `Gana J${winner}`;
+  else if (winner === net.slot) [title, cls] = ['¡Has ganado!', 'win'];
+  else [title, cls] = ['Has perdido', 'lose'];
+
+  let why = 'Se acabó el tiempo';
+  if (reason === 'abandoned') {
+    const gone = winner === 1 ? 2 : 1;
+    why = player ? 'El rival ha abandonado la partida' : `J${gone} ha abandonado la partida`;
+  } else if (reason === 'out') {
+    const outs = room.players.filter((p) => p?.out);
+    if (outs.length === 2) why = 'Nadie tiene bolas';
+    else if (outs[0]) {
+      const o = outs[0].slot;
+      why = player && o === net.slot ? 'Te has quedado sin bolas' : `${player ? 'El rival' : `J${o}`} se ha quedado sin bolas`;
+    }
+  }
+
+  const scores = player
+    ? `Tú <b>${fmt(me.score)}</b> · Rival <b>${fmt(rival.score)}</b>`
+    : `J1 <b>${fmt(p1.score)}</b> · J2 <b>${fmt(p2.score)}</b>`;
+
+  let actions = '<button data-action="lobby">Volver al inicio</button>';
+  let note = '';
+  if (!room.ended) {
+    if (player) {
+      const btn = me.rematch
+        ? '<button disabled>Esperando al rival…</button>'
+        : '<button class="primary" data-action="rematch">Revancha</button>';
+      actions = btn + actions;
+      if (rival.rematch && !me.rematch) note = '<small>El rival quiere la revancha</small>';
+      else if (!rival.online) note = '<small>El rival se ha desconectado</small>';
+    } else if (room.players.some((p) => p.rematch)) note = '<small>Esperando revancha…</small>';
+  }
+  return `<h2 class="${cls}">${title}</h2><small>${why}</small><div class="scores">${scores}</div>${note}<div class="actions">${actions}</div>`;
+}
+
 // Qué ve cada uno según el estado de la sala.
 function renderRoom(room) {
   clearInterval(graceTimer);
   const at = performance.now(); // momento en que llegó este estado (para la cuenta atrás)
   const players = room.players;
 
-  if (room.ended) {
+  if (room.match.phase === 'over' && room.match.result) {
+    showModal(resultHtml(room));
+  } else if (room.ended) {
     const who = game.role === 'player' && room.ended.slot === net.slot ? 'Tu partida' : `J${room.ended.slot}`;
     const text =
       game.role === 'player' && room.ended.slot !== net.slot
@@ -234,7 +387,7 @@ function renderRoom(room) {
   const seatText = (p, isRival) => {
     if (!p) {
       return isRival
-        ? `Esperando rival…<small>Comparte el código <b>${room.code}</b></small><button data-action="copy">Copiar enlace</button>`
+        ? `Esperando rival…<small>Comparte el enlace con tu rival</small><button data-action="copy">Copiar enlace</button>`
         : 'Esperando jugador…';
     }
     if (!p.online) {
@@ -242,13 +395,25 @@ function renderRoom(room) {
       const who = isRival ? 'El rival' : `J${p.slot}`;
       return `${who} se ha desconectado<small>Esperando a que vuelva… ${Math.max(0, left)} s</small>`;
     }
+    if (p.out && room.match.phase === 'playing') {
+      const other = players[p.slot === 1 ? 1 : 0];
+      const need = `<small>${isRival ? 'Supera' : `J${other.slot} necesita superar`} <b>${fmt(p.score)}</b> para ganar</small>`;
+      return `${isRival ? 'El rival' : `J${p.slot}`} se ha quedado sin bolas${need}`;
+    }
     return '';
+  };
+  // Tu propia mesa, cuando te quedas sin bolas.
+  const ownText = () => {
+    const me = players[net.slot - 1];
+    if (!me?.out || room.match.phase !== 'playing') return '';
+    return `Te has quedado sin bolas<small>El rival tiene que superar tus <b>${fmt(me.score)}</b> puntos</small>`;
   };
 
   const paint = () => {
     let left = '';
     let right = '';
     if (game.role === 'player') {
+      left = ownText();
       right = seatText(net.rival, true);
     } else {
       left = seatText(players[0], false);
@@ -256,8 +421,9 @@ function renderRoom(room) {
     }
     hud.overlayLeft.innerHTML = left;
     hud.overlayRight.innerHTML = right;
-    show(hud.overlayLeft, !!left && !room.ended);
-    show(hud.overlayRight, !!right && !room.ended);
+    const hide = !!room.ended || room.match.phase === 'over';
+    show(hud.overlayLeft, !!left && !hide);
+    show(hud.overlayRight, !!right && !hide);
   };
   paint();
   if (players.some((p) => p && !p.online)) graceTimer = setInterval(paint, 250);
@@ -269,11 +435,20 @@ function renderRoom(room) {
     const p = players[slot - 1];
     return p ? fmt(p.score) : '—';
   };
+  const ballsOf = (el, slot) => {
+    const p = players[slot - 1];
+    if (p) renderBalls(el, p.balls, p.out);
+    else el.textContent = '';
+  };
   if (game.role === 'spectator') {
     hud.leftScore.textContent = scoreOf(1);
     hud.rightScore.textContent = scoreOf(2);
-  } else if (game.role === 'player' && !net.rivalOnline) {
-    hud.rightScore.textContent = net.rival ? fmt(net.rival.score) : '—';
+    ballsOf(hud.leftBalls, 1);
+    ballsOf(hud.rightBalls, 2);
+  } else if (game.role === 'player') {
+    const rivalSlot = net.slot === 1 ? 2 : 1;
+    if (!net.rivalOnline) hud.rightScore.textContent = net.rival ? fmt(net.rival.score) : '—';
+    ballsOf(hud.rightBalls, rivalSlot);
   }
 }
 
@@ -330,7 +505,7 @@ function tick(now, render) {
     }
     // Mandamos snapshots aunque el rival no esté: los usan los espectadores y el servidor
     // guarda tu puntuación por si recargas.
-    if (net.open && now - lastSend >= SEND_INTERVAL - 2) {
+    if (net.open && net.ready && now - lastSend >= SEND_INTERVAL - 2) {
       net.send(local.snapshot(now));
       lastSend = now;
     }
@@ -342,9 +517,12 @@ function tick(now, render) {
     const target = Math.min(150, SEND_INTERVAL + remote.jitter + 4);
     remote.interpDelay += (target - remote.interpDelay) * 0.02;
     remote.apply(now, remote.interpDelay);
-    const el = game.role === 'spectator' && Number(slot) === 1 ? hud.leftScore : hud.rightScore;
-    el.textContent = fmt(remote.state.score);
+    const leftSide = game.role === 'spectator' && Number(slot) === 1;
+    (leftSide ? hud.leftScore : hud.rightScore).textContent = fmt(remote.state.score);
+    const p = net.room?.players[slot - 1];
+    renderBalls(leftSide ? hud.leftBalls : hud.rightBalls, remote.state.ballsLeft, p?.out);
   }
+  updateClock(now);
 
   if (render && game.views.length) {
     split.views.forEach((view, i) => view.sync(game.views[i].state, dt));
