@@ -35,6 +35,13 @@ export default {
   'msg.spectator': 'Modo espectador',
   'countdown.go': '¡YA!',
 
+  'ev.ramp': '¡PASARELA!',
+  'ev.combo': 'COMBO ×{n}',
+  'ev.jackpot': '¡JACKPOT!',
+  'ev.drops': '¡DIANAS! Jackpot activado',
+  'ev.eat': 'ÑAM ({n}/3)',
+  'ev.monster': '¡MONSTRUO LLENO!',
+  'ev.mult': 'MULTIPLICADOR ×{n}',
   'toast.giftIn': '¡El rival ha perdido una bola: bola gratis en juego!',
   'toast.giftLost': 'Bola gratis perdida',
   'toast.ballLostGift': 'Bola perdida: el rival recibe una bola gratis · {rest}',
@@ -86,6 +93,7 @@ export default {
   'result.streak': '🔥 {n} victorias seguidas',
 
   'profile.title': 'Perfil',
+  'profile.avatar': 'Avatar',
   'profile.name': 'Nombre',
   'profile.save': 'Guardar',
   'profile.saved': '¡Guardado!',

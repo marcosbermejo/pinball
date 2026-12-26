@@ -34,6 +34,13 @@ export default {
   'msg.spectator': 'Spectator mode',
   'countdown.go': 'GO!',
 
+  'ev.ramp': 'RAMP!',
+  'ev.combo': 'COMBO ×{n}',
+  'ev.jackpot': 'JACKPOT!',
+  'ev.drops': 'TARGETS! Jackpot lit',
+  'ev.eat': 'CHOMP ({n}/3)',
+  'ev.monster': 'MONSTER FED!',
+  'ev.mult': 'MULTIPLIER ×{n}',
   'toast.giftIn': 'Your opponent lost a ball: free ball in play!',
   'toast.giftLost': 'Free ball lost',
   'toast.ballLostGift': 'Ball lost: your opponent gets a free ball · {rest}',
@@ -85,6 +92,7 @@ export default {
   'result.streak': '🔥 {n} wins in a row',
 
   'profile.title': 'Profile',
+  'profile.avatar': 'Avatar',
   'profile.name': 'Name',
   'profile.save': 'Save',
   'profile.saved': 'Saved!',

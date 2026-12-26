@@ -5,6 +5,7 @@ import { Net } from './net.js';
 import { audio } from './audio.js';
 import { t, fmt, esc, applyStatic, setLang, getLang, onLangChange, LANGS } from './i18n.js';
 import { profile } from './profile.js';
+import { AVATARS, DEFAULT_AVATAR } from './avatars.js';
 
 const STEP = 1 / 480; // paso fijo de física
 const SEND_INTERVAL = 1000 / 60; // snapshots a ~60 Hz
@@ -19,6 +20,14 @@ const hud = {
   roomCode: $('room-code'),
   spectators: $('spectators'),
   copyLink: $('copy-link'),
+  leftCard: $('left-card'),
+  rightCard: $('right-card'),
+  leftAvatar: $('left-avatar'),
+  rightAvatar: $('right-avatar'),
+  leftMult: $('left-mult'),
+  rightMult: $('right-mult'),
+  calloutLeft: $('callout-left'),
+  calloutRight: $('callout-right'),
   leftLabel: $('left-label'),
   leftScore: $('left-score'),
   rightLabel: $('right-label'),
@@ -36,6 +45,8 @@ const hud = {
   help: $('help'),
   me: $('me'),
   meName: $('me-name'),
+  meAvatar: $('me-avatar'),
+  profileAvatars: $('profile-avatars'),
   profile: $('profile'),
   profileName: $('profile-name'),
   profileLang: $('profile-lang'),
@@ -77,6 +88,7 @@ function setupGame(role, slot) {
     split.createView(game.remotes[rivalSlot].table, THEMES.red);
     game.views = [local, game.remotes[rivalSlot]];
     wireLocal(local);
+    game.remotes[rivalSlot].onEvent = (key, points, vars) => callout('right', key, points, vars);
     show(hud.help, true);
   } else {
     game.remotes[1] = new RemoteTable();
@@ -84,22 +96,33 @@ function setupGame(role, slot) {
     split.createView(game.remotes[1].table, THEMES.blue);
     split.createView(game.remotes[2].table, THEMES.red);
     game.views = [game.remotes[1], game.remotes[2]];
+    game.remotes[1].onEvent = (key, points, vars) => callout('left', key, points, vars);
+    game.remotes[2].onEvent = (key, points, vars) => callout('right', key, points, vars);
     setMessage('msg.spectator');
   }
   paintLabels();
   for (const r of Object.values(game.remotes)) r.interpDelay = 30;
 }
 
-// Nombres encima de cada marcador.
+// Nombre y avatar de cada marcador.
 function paintLabels() {
+  if (!game.role) return;
   const players = net.room?.players || [];
+  let left;
+  let right;
   if (game.role === 'player') {
-    hud.leftLabel.textContent = profile.data?.name || t('label.you');
-    hud.rightLabel.textContent = players[rivalSlot() - 1]?.name || t('label.rival');
-  } else if (game.role === 'spectator') {
-    hud.leftLabel.textContent = players[0]?.name || 'J1';
-    hud.rightLabel.textContent = players[1]?.name || 'J2';
+    left = { name: profile.data?.name || t('label.you'), avatar: profile.data?.avatar };
+    right = players[rivalSlot() - 1] || { name: t('label.rival'), avatar: '' };
+  } else {
+    left = players[0] || { name: 'J1', avatar: '' };
+    right = players[1] || { name: 'J2', avatar: '' };
   }
+  hud.leftLabel.textContent = left.name;
+  hud.rightLabel.textContent = right.name;
+  hud.leftAvatar.textContent = left.avatar || DEFAULT_AVATAR;
+  hud.rightAvatar.textContent = right.avatar || '❔';
+  show(hud.leftCard, true);
+  show(hud.rightCard, true);
 }
 
 // ---------- Avisos ----------
@@ -119,6 +142,21 @@ function toast(text, kind = '') {
   toastTimer = setTimeout(() => (hud.toast.className = 'half-left'), 2200);
 }
 
+// Aviso grande de un logro encima de una mesa ("¡PASARELA! +20.000").
+const BIG = new Set(['ev.jackpot', 'ev.monster']);
+function callout(side, key, points, vars) {
+  const el = side === 'left' ? hud.calloutLeft : hud.calloutRight;
+  el.innerHTML = `${t(key, vars)}${points ? `<small>+${fmt(points)}</small>` : ''}`;
+  el.className = `callout half-${side}${BIG.has(key) ? ' big' : ''}`;
+  void el.offsetWidth; // reinicia la animación aunque ya se estuviera viendo otro aviso
+  el.classList.add('show');
+}
+
+const paintMult = (el, mult) => {
+  const text = mult > 1 ? `×${mult}` : '';
+  if (el.textContent !== text) el.textContent = text;
+};
+
 // Bolas que le quedan a un jugador: ●●○ (o "SIN BOLAS").
 function renderBalls(el, left, out) {
   const key = out ? 'out' : String(left);
@@ -132,8 +170,10 @@ function renderBalls(el, left, out) {
 }
 
 function wireLocal(local) {
+  local.onEvent = (key, points, vars) => callout('left', key, points, vars);
   local.onChange = () => {
     hud.leftScore.textContent = fmt(local.state.score);
+    paintMult(hud.leftMult, local.state.rules.mult);
     renderBalls(hud.leftBalls, local.state.ballsLeft, local.state.out);
   };
   local.onMessage = setMessage;
@@ -581,6 +621,7 @@ function tick(now, render) {
     remote.apply(now, remote.interpDelay);
     const leftSide = game.role === 'spectator' && Number(slot) === 1;
     (leftSide ? hud.leftScore : hud.rightScore).textContent = fmt(remote.state.score);
+    paintMult(leftSide ? hud.leftMult : hud.rightMult, remote.state.rules.mult);
     const p = net.room?.players[slot - 1];
     renderBalls(leftSide ? hud.leftBalls : hud.rightBalls, remote.state.ballsLeft, p?.out);
   }
@@ -662,8 +703,35 @@ function paintStats() {
 
 function paintMe() {
   hud.meName.textContent = profile.data?.name || '';
+  hud.meAvatar.textContent = profile.data?.avatar || '';
   show(hud.me, !!profile.data);
 }
+
+// Selector de avatar: se guarda al momento, sin pulsar "Guardar".
+function paintAvatars() {
+  const current = profile.data?.avatar || DEFAULT_AVATAR;
+  hud.profileAvatars.innerHTML = AVATARS.map(
+    (a) => `<button type="button" data-avatar="${a}" class="${a === current ? 'selected' : ''}">${a}</button>`,
+  ).join('');
+}
+hud.profileAvatars.onclick = async (e) => {
+  const avatar = e.target.closest('button')?.dataset.avatar;
+  if (!avatar || avatar === profile.data?.avatar) return;
+  const before = profile.data.avatar;
+  profile.data.avatar = avatar; // se ve al instante; si falla, lo deshacemos
+  paintAvatars();
+  hud.profileError.className = '';
+  hud.profileError.textContent = '';
+  try {
+    await profile.update({ avatar });
+  } catch {
+    profile.data.avatar = before;
+    hud.profileError.textContent = t('save-error');
+  }
+  paintAvatars();
+  paintMe();
+  paintLabels();
+};
 
 hud.profileLang.innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join('');
 
@@ -672,6 +740,7 @@ async function openProfile() {
   hud.profileLang.value = getLang();
   hud.profileError.textContent = '';
   paintStats();
+  paintAvatars();
   show(hud.profile, true);
   // Las estadísticas pueden haber cambiado desde que se cargó la página.
   try {
@@ -704,6 +773,7 @@ async function saveName() {
     hud.profileError.textContent = t('profile.saved');
     hud.profileError.className = 'ok';
     paintMe();
+    paintLabels();
   } catch (err) {
     hud.profileError.textContent = t(err.message.startsWith('name-') ? err.message : 'save-error');
   }
@@ -759,4 +829,4 @@ async function boot() {
 boot();
 
 // Acceso para depurar desde la consola.
-window.pinpals = { game, net, audio, profile };
+window.pinpals = { game, net, audio, profile, split };

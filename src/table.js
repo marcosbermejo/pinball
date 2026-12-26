@@ -56,6 +56,47 @@ export function buildTable() {
   world.bumpers.push(new Bumper(6, 64, 3));
   world.bumpers.push(new Bumper(-3, 53, 3));
 
+  // Carriles superiores: tres pasillos separados por postes. Pasar por uno lo enciende;
+  // con los tres encendidos sube el multiplicador. Los flippers mueven las luces de carril.
+  for (const x of [-10, -3, 4, 11]) add(x, 80, x, 86, { radius: 0.5, restitution: 0.4, id: 'post' });
+  const lanes = [-6.5, 0.5, 7.5].map((x) => ({ x, y: 83, w: 2.6, h: 2.2 }));
+
+  // Dianas abatibles: tres en la pared izquierda. Al darles caen; con las tres abajo, bonus y
+  // se enciende el jackpot de la pasarela.
+  const drops = [42, 46.5, 51].map((y) =>
+    add(-22.6, y - 1.6, -22.6, y + 1.6, { radius: 0.45, restitution: 0.35, id: 'drop' }),
+  );
+
+  // Pasarela (rampa): una boca en el lado derecho. Si la bola entra con fuerza, sube a la
+  // pasarela y recorre el camino elevado hasta dejarla junto al flipper izquierdo. Si entra
+  // floja, choca con el fondo de la boca y vuelve.
+  add(10.2, 45, 10.2, 51.5, { radius: 0.35, id: 'ramp-wall' });
+  add(15.8, 45, 15.8, 51.5, { radius: 0.35, id: 'ramp-wall' });
+  add(10.2, 51.5, 15.8, 51.5, { radius: 0.35, restitution: 0.3, visible: false, id: 'ramp-back' });
+  const ramp = {
+    mouth: { x: 13, y: 48, w: 4.4, h: 3 }, // zona de entrada
+    minSpeed: 55, // velocidad hacia arriba necesaria para subir
+    // Recorrido elevado: [x, y, altura]
+    path: [
+      [13, 49, 0],
+      [13.5, 60, 3.5],
+      [14, 72, 6],
+      [10, 82, 7],
+      [0, 89, 7.5],
+      [-10, 87, 7.5],
+      [-16.5, 80, 7],
+      [-17.5, 68, 6],
+      [-18, 50, 4.5],
+      [-17.5, 34, 2.5],
+      [-15, 25, 0.8],
+      [-13.5, 21, 0],
+    ],
+    speed: 95, // unidades por segundo sobre la pasarela
+  };
+
+  // El monstruo: un agujero que se traga la bola, la retiene un momento y la escupe.
+  const saucer = { x: -21, y: 63, r: 1.5, hold: 1.1, eject: [26, -18] };
+
   // Flippers
   const left = new Flipper(-11, 14, { length: 7.8, rest: deg(-30), up: deg(32) });
   const right = new Flipper(7, 14, { length: 7.8, rest: deg(210), up: deg(148) });
@@ -63,6 +104,10 @@ export function buildTable() {
 
   return {
     world,
+    lanes,
+    drops,
+    ramp,
+    saucer,
     flippers: { left, right },
     slingshots: [
       { segment: slingL, points: [[-25, 36], [-25, 26], [-15, 17.7]] },
@@ -77,4 +122,28 @@ export function ballStart() {
 
 export function inPlungerLane(ball) {
   return ball.x > TABLE.laneX && ball.y < 8;
+}
+
+// Suaviza el recorrido de la pasarela (Catmull-Rom): la física y el dibujo usan los mismos puntos.
+export function smoothPath(points, sub = 10) {
+  const out = [];
+  const P = (i) => points[Math.max(0, Math.min(points.length - 1, i))];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [p0, p1, p2, p3] = [P(i - 1), P(i), P(i + 1), P(i + 2)];
+    for (let k = 0; k < sub; k++) {
+      const t = k / sub;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push(
+        [0, 1, 2].map(
+          (j) =>
+            0.5 *
+            (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 +
+              (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3),
+        ),
+      );
+    }
+  }
+  out.push(points[points.length - 1]);
+  return out;
 }

@@ -8,15 +8,22 @@
   <body>
     <div id="app"></div>
 
-    <div class="score-panel half-left">
-      <span class="label" id="left-label" data-i18n="label.you">TÚ</span>
-      <span class="value" id="left-score">0</span>
-      <span class="balls" id="left-balls"></span>
+    <!-- Marcadores: superpuestos en la esquina superior derecha de cada mesa -->
+    <div class="seat-card left hidden" id="left-card">
+      <span class="avatar" id="left-avatar"></span>
+      <span class="info">
+        <span class="label" id="left-label" data-i18n="label.you">TÚ</span>
+        <span class="value"><span class="mult" id="left-mult"></span><span id="left-score">0</span></span>
+        <span class="balls" id="left-balls"></span>
+      </span>
     </div>
-    <div class="score-panel half-right rival">
-      <span class="label" id="right-label" data-i18n="label.rival">RIVAL</span>
-      <span class="value" id="right-score">—</span>
-      <span class="balls" id="right-balls"></span>
+    <div class="seat-card right rival hidden" id="right-card">
+      <span class="avatar" id="right-avatar"></span>
+      <span class="info">
+        <span class="label" id="right-label" data-i18n="label.rival">RIVAL</span>
+        <span class="value"><span class="mult" id="right-mult"></span><span id="right-score">—</span></span>
+        <span class="balls" id="right-balls"></span>
+      </span>
     </div>
 
     <div id="clock" class="hidden">3:00</div>
@@ -33,6 +40,8 @@
     <div id="overlay-right" class="overlay half-right hidden"></div>
     <div id="message" class="half-left hidden"></div>
     <div id="toast" class="half-left"></div>
+    <div id="callout-left" class="callout half-left"></div>
+    <div id="callout-right" class="callout half-right"></div>
     <div id="net" class="hidden"></div>
     <div id="modal" class="hidden"></div>
     <button id="mute" data-i18n-title="mute.title">🔊</button>
@@ -45,7 +54,7 @@
         <p class="tagline" data-i18n="lobby.tagline"></p>
 
         <div id="me" class="hidden">
-          <span data-i18n="lobby.playingAs"></span> <b id="me-name"></b>
+          <span data-i18n="lobby.playingAs"></span> <span id="me-avatar"></span> <b id="me-name"></b>
           <button id="btn-profile" class="link" data-i18n="lobby.profile"></button>
         </div>
 
@@ -77,6 +86,8 @@
       <div class="profile-card">
         <h2 data-i18n="profile.title"></h2>
         <form id="profile-form">
+          <label data-i18n="profile.avatar"></label>
+          <div id="profile-avatars"></div>
           <label for="profile-name" data-i18n="profile.name"></label>
           <div class="row">
             <input id="profile-name" maxlength="20" autocomplete="off" spellcheck="false" />

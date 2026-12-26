@@ -40,3 +40,13 @@ export function validateName(raw) {
 
 export const LANGS = ['es', 'en'];
 export const validLang = (lang) => (LANGS.includes(lang) ? lang : null);
+
+// Avatares: de momento, un emoji de esta lista (más adelante habrá ilustraciones).
+// El servidor solo acepta los de la lista; el cliente tiene la misma (src/avatars.js).
+export const AVATARS = [
+  '🎱', '🦊', '🐸', '🐼', '🐯', '🦁', '🐵', '🐲', '👾', '🤖', '👽', '🦄',
+  '🐧', '🦉', '🐺', '🐻', '🐨', '🐰', '🐱', '🐶', '🦖', '🐝', '🦈', '🐙',
+];
+export const DEFAULT_AVATAR = AVATARS[0];
+export const randomAvatar = () => AVATARS[1 + Math.floor(Math.random() * (AVATARS.length - 1))];
+export const validAvatar = (a) => (AVATARS.includes(a) ? a : null);

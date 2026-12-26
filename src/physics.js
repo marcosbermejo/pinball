@@ -42,6 +42,7 @@ export class Segment {
     this.id = opts.id;
     this.flash = 0;
     this.oneWay = !!opts.oneWay;
+    this.down = false; // diana abatida: no choca
     if (this.oneWay) {
       const len = Math.hypot(bx - ax, by - ay);
       this.nx = -(by - ay) / len; // normal hacia el lado que bloquea
@@ -117,7 +118,8 @@ export class World {
   step(dt) {
     for (const f of this.flippers) f.update(dt);
     // Las bolas no chocan entre sí (de momento): cada una se mueve por separado.
-    for (const b of this.balls) this.stepBall(b, dt);
+    // Una bola "fuera de la física" (en la pasarela o dentro del monstruo) la mueve la mesa.
+    for (const b of this.balls) if (!b.held) this.stepBall(b, dt);
   }
 
   stepBall(b, dt) {
@@ -155,6 +157,7 @@ export class World {
   }
 
   collideSegment(b, s) {
+    if (s.down) return;
     const c = closestOnSegment(b.x, b.y, s.ax, s.ay, s.bx, s.by);
     const dx = b.x - c.x;
     const dy = b.y - c.y;
@@ -174,6 +177,11 @@ export class World {
       return;
     }
     const impact = this.resolve(b, nx, ny, minDist - dist, s.restitution);
+    if (s.id === 'drop' && impact > 4) {
+      s.down = true;
+      s.flash = 1;
+      this.emit('drop', s);
+    }
     if (s.kick && impact > 6) {
       b.vx += nx * s.kick;
       b.vy += ny * s.kick;

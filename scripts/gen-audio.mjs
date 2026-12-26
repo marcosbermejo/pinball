@@ -29,6 +29,13 @@ const SFX = {
   win: { text: 'Triumphant arcade victory fanfare, short bright synth jingle with sparkles', duration: 3 },
   lose: { text: 'Arcade game over jingle, short descending synth melody, disappointed', duration: 3 },
   draw: { text: 'Neutral arcade round end jingle, short synth chord', duration: 2 },
+  rollover: { text: 'Pinball rollover lane switch, short bright electronic blip', duration: 0.5 },
+  drop: { text: 'Pinball drop target hit, solid plastic thunk dropping down', duration: 0.5 },
+  ramp: { text: 'Pinball ball rolling fast up a plastic ramp, rising whoosh with rattle', duration: 1.2 },
+  jackpot: { text: 'Huge arcade pinball jackpot fanfare, exciting synth hit with bells and sparkles', duration: 2.5 },
+  'jackpot-lit': { text: 'Arcade bonus ready alert, quick rising synth arpeggio', duration: 1 },
+  monster: { text: 'Cartoon monster gulping and chomping, playful funny munch', duration: 1 },
+  mult: { text: 'Arcade level up sound, bright ascending synth power-up', duration: 1 },
 };
 
 // Música: instrumental, en bucle.

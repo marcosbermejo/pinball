@@ -21,6 +21,13 @@ const SOUNDS = {
   win: { volume: 0.8 },
   lose: { volume: 0.8 },
   draw: { volume: 0.8 },
+  rollover: { volume: 0.4, pitch: 0.08, gap: 60 },
+  drop: { volume: 0.55, pitch: 0.08, gap: 60 },
+  ramp: { volume: 0.6 },
+  jackpot: { volume: 0.8 },
+  'jackpot-lit': { volume: 0.6 },
+  monster: { volume: 0.7, pitch: 0.1 },
+  mult: { volume: 0.6 },
 };
 
 class Audio_ {

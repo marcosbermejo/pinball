@@ -24,7 +24,7 @@ import http from 'node:http';
 import { randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createStore, publicProfile } from './store.js';
-import { randomName, validateName, validLang } from './names.js';
+import { randomName, validateName, validLang, randomAvatar, validAvatar, DEFAULT_AVATAR } from './names.js';
 
 const PORT = Number(process.env.PORT) || 8080;
 const HEARTBEAT_MS = 5000; // detecta conexiones muertas (pestañas cerradas, wifi caída)
@@ -60,7 +60,7 @@ let quickWaiting = null; // { ws, pid }
 // ---------- API HTTP de perfiles ----------
 //  POST  /api/guest  {lang}          -> crea una cuenta de invitado: { token, profile }
 //  GET   /api/me     (Bearer token)  -> { profile }
-//  PATCH /api/me     {name?, lang?}  -> { profile } | 400 { error }
+//  PATCH /api/me     {name?, lang?, avatar?} -> { profile } | 400 { error }
 // El juego está en otro dominio (Vercel), así que permitimos CORS. No usamos cookies: el token
 // va en la cabecera Authorization, así que ninguna web ajena puede usarlo sin tenerlo.
 const CORS = {
@@ -111,7 +111,7 @@ async function handleApi(req, res, path) {
     if (!allowGuest(req)) return json(res, 429, { error: 'rate-limited' });
     const body = await readBody(req);
     const lang = validLang(body.lang) || 'en';
-    const { user, token } = await store.create({ name: randomName(), lang });
+    const { user, token } = await store.create({ name: randomName(), lang, avatar: randomAvatar() });
     return json(res, 201, { token, profile: publicProfile(user) });
   }
   if (path === '/api/me') {
@@ -130,8 +130,12 @@ async function handleApi(req, res, path) {
         if (!validLang(body.lang)) return json(res, 400, { error: 'lang-invalid' });
         patch.lang = body.lang;
       }
+      if (body.avatar !== undefined) {
+        if (!validAvatar(body.avatar)) return json(res, 400, { error: 'avatar-invalid' });
+        patch.avatar = body.avatar;
+      }
       const updated = await store.update(user.id, patch);
-      if (patch.name) renamePlayer(user.id, patch.name);
+      if (patch.name || patch.avatar) refreshPlayer(user.id, publicProfile(updated));
       return json(res, 200, { profile: publicProfile(updated) });
     }
   }
@@ -198,6 +202,7 @@ function roomState(room) {
       return {
         slot,
         name: p.name,
+        avatar: p.avatar,
         online: !!p.ws,
         score: p.score,
         balls: p.balls,
@@ -284,12 +289,14 @@ function joinRoom(room, user, ws) {
   const existing = room.players.find((p) => p.pid === pid);
   if (existing) {
     existing.name = user.name;
+    existing.avatar = user.avatar || DEFAULT_AVATAR;
     return attachPlayer(room, existing, ws); // vuelve un jugador (reconexión)
   }
   if (room.ended || room.players.length >= 2) return attachSpectator(room, ws);
   const player = {
     pid,
     name: user.name,
+    avatar: user.avatar || DEFAULT_AVATAR,
     slot: room.players.length === 0 ? 1 : 2,
     ws: null,
     score: 0,
@@ -380,12 +387,13 @@ async function recordStats(room, round, result) {
   broadcastState(room);
 }
 
-// Alguien ha cambiado su nombre en el perfil: lo actualizamos en las salas donde esté.
-function renamePlayer(pid, name) {
+// Alguien ha cambiado su nombre o avatar en el perfil: lo actualizamos en las salas donde esté.
+function refreshPlayer(pid, prof) {
   for (const room of rooms.values()) {
     const p = room.players.find((x) => x.pid === pid);
     if (p) {
-      p.name = name;
+      p.name = prof.name;
+      p.avatar = prof.avatar;
       broadcastState(room);
     }
   }

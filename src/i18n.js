@@ -46,7 +46,7 @@ export function t(key, vars) {
 }
 
 // Números con el formato del idioma: 1.234.567 / 1,234,567.
-export const fmt = (n) => Number(n).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US');
+export const fmt = (n) => Number(n).toLocaleString(lang === 'es' ? 'es-ES' : 'en-US', { useGrouping: 'always' });
 
 // Escapa texto que pone el jugador (su nombre) antes de meterlo en HTML.
 export const esc = (s) =>

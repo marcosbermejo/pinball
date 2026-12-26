@@ -7,6 +7,20 @@ Pinball 2.5D para el navegador con modo PVP en tiempo real.
   reenvía los mensajes de uno a otro, lleva el reloj y decide el resultado. También guarda
   los perfiles (cuenta de invitado, nombre, idioma y estadísticas).
 
+## La mesa
+
+Puntos base (se multiplican por el multiplicador, de ×1 a ×5, que vuelve a ×1 al perder una bola propia):
+
+| Elemento | Qué hay que hacer | Puntos |
+| --- | --- | --- |
+| Bumpers / gomas | Golpearlos | 1.000 / 250 |
+| Carriles superiores | Pasar por los tres (los flippers mueven las luces) | 2.500 cada uno; 25.000 y **+1 multiplicador** al completarlos |
+| Dianas abatibles (izquierda) | Tumbar las tres | 5.000 cada una; 50.000 al completarlas y se enciende el **jackpot** |
+| Pasarela (boca derecha) | Entrar con fuerza | 20.000; ×N si encadenas otra en menos de 5 s (combo); +250.000 si el jackpot está encendido |
+| Monstruo (agujero izquierdo) | Que se coma la bola | 15.000; a la tercera, 150.000 |
+
+La geometría está en `src/table.js`, las reglas en `src/game.js` y el dibujo en `src/render.js`.
+
 ## Desarrollo en local
 
 ```bash

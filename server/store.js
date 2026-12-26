@@ -10,6 +10,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_AVATAR } from './names.js';
 
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 export const newToken = () => randomBytes(32).toString('base64url');
@@ -17,7 +18,13 @@ export const newToken = () => randomBytes(32).toString('base64url');
 const EMPTY_STATS = { played: 0, wins: 0, losses: 0, draws: 0, best: 0, streak: 0, bestStreak: 0 };
 
 // Lo que ve el cliente de un perfil.
-export const publicProfile = (u) => ({ id: u.id, name: u.name, lang: u.lang, stats: { ...u.stats } });
+export const publicProfile = (u) => ({
+  id: u.id,
+  name: u.name,
+  lang: u.lang,
+  avatar: u.avatar || DEFAULT_AVATAR,
+  stats: { ...u.stats },
+});
 
 // Aplica el resultado de una partida a unas estadísticas (lo usa el almacén de archivo; en
 // Postgres hacemos lo mismo en SQL). Un empate o una derrota cortan la racha.
@@ -58,9 +65,9 @@ class FileStore {
     writeFileSync(this.file, JSON.stringify([...this.users.values()], null, 1));
   }
 
-  async create({ name, lang }) {
+  async create({ name, lang, avatar }) {
     const token = newToken();
-    const user = { id: randomUUID(), tokenHash: hash(token), name, lang, stats: { ...EMPTY_STATS }, createdAt: Date.now() };
+    const user = { id: randomUUID(), tokenHash: hash(token), name, lang, avatar, stats: { ...EMPTY_STATS }, createdAt: Date.now() };
     this.users.set(user.id, user);
     this.byHash.set(user.tokenHash, user.id);
     this.save();
@@ -116,6 +123,8 @@ class PgStore {
         created_at timestamptz NOT NULL DEFAULT now(),
         seen_at timestamptz NOT NULL DEFAULT now()
       )`);
+    // Columnas añadidas después de crear la tabla (las bases ya existentes no las tienen).
+    await this.pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar text');
     console.log('perfiles en Postgres');
   }
 
@@ -124,6 +133,7 @@ class PgStore {
       id: r.id,
       name: r.name,
       lang: r.lang,
+      avatar: r.avatar,
       stats: {
         played: r.played,
         wins: r.wins,
@@ -136,11 +146,11 @@ class PgStore {
     };
   }
 
-  async create({ name, lang }) {
+  async create({ name, lang, avatar }) {
     const token = newToken();
     const { rows } = await this.pool.query(
-      'INSERT INTO users (id, token_hash, name, lang) VALUES ($1, $2, $3, $4) RETURNING *',
-      [randomUUID(), hash(token), name, lang],
+      'INSERT INTO users (id, token_hash, name, lang, avatar) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+      [randomUUID(), hash(token), name, lang, avatar],
     );
     return { user: PgStore.toUser(rows[0]), token };
   }
@@ -155,8 +165,9 @@ class PgStore {
 
   async update(id, patch) {
     const { rows } = await this.pool.query(
-      'UPDATE users SET name = COALESCE($2, name), lang = COALESCE($3, lang) WHERE id = $1 RETURNING *',
-      [id, patch.name ?? null, patch.lang ?? null],
+      `UPDATE users SET name = COALESCE($2, name), lang = COALESCE($3, lang), avatar = COALESCE($4, avatar)
+       WHERE id = $1 RETURNING *`,
+      [id, patch.name ?? null, patch.lang ?? null, patch.avatar ?? null],
     );
     return rows[0] ? PgStore.toUser(rows[0]) : null;
   }

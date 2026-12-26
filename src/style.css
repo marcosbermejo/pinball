@@ -42,17 +42,45 @@ body {
   pointer-events: none;
 }
 
-.score-panel {
-  top: 14px;
+/* Marcador de cada jugador: arriba a la derecha de su mesa, encima del tablero. */
+.seat-card {
+  position: fixed;
+  top: 12px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  min-width: 150px;
-  padding: 8px 20px;
+  gap: 10px;
+  padding: 8px 14px 8px 10px;
   border-radius: 14px;
-  background: rgba(10, 12, 30, 0.6);
+  background: rgba(10, 12, 30, 0.55);
   border: 1px solid rgba(120, 180, 255, 0.3);
   backdrop-filter: blur(6px);
+  pointer-events: none;
+  z-index: 5;
+  transition: opacity 0.3s;
+}
+/* La mesa izquierda acaba en el centro de la pantalla, donde está el reloj: dejamos su hueco. */
+.seat-card.left {
+  right: calc(50% + 70px);
+}
+.seat-card.right {
+  right: 14px;
+}
+.seat-card .avatar {
+  font-size: 30px;
+  line-height: 1;
+}
+.seat-card .info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 96px;
+}
+.seat-card .label {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.06em;
 }
 
 .label {
@@ -62,7 +90,8 @@ body {
 }
 
 .value {
-  font-size: 26px;
+  font-size: 24px;
+  line-height: 1.1;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #7fe3ff;
@@ -233,9 +262,8 @@ button.link {
 /* ---------- Barra de sala ---------- */
 #room-bar {
   position: fixed;
-  top: 62px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 12px;
+  left: 12px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -361,10 +389,13 @@ button.link {
 /* ---------- Reloj, cuenta atrás y bolas ---------- */
 #clock {
   position: fixed;
-  top: 12px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  font-size: 34px;
+  padding: 2px 14px;
+  border-radius: 12px;
+  background: rgba(10, 12, 30, 0.55);
+  font-size: 30px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
@@ -390,8 +421,8 @@ button.link {
 }
 .balls {
   display: block;
-  margin-top: 4px;
-  font-size: 13px;
+  margin-top: 2px;
+  font-size: 12px;
   letter-spacing: 0.25em;
   color: #7fe3ff;
   min-height: 16px;
@@ -554,4 +585,86 @@ button.link {
   color: #ffd76a;
   font-size: 14px;
   font-weight: 700;
+}
+
+#me-avatar {
+  font-size: 20px;
+  vertical-align: -2px;
+}
+#profile-avatars {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  margin-bottom: 14px;
+}
+#profile-avatars button {
+  padding: 4px 0;
+  font-size: 22px;
+  line-height: 1.2;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.05);
+}
+#profile-avatars button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+#profile-avatars button.selected {
+  border-color: #7fe3ff;
+  background: rgba(127, 227, 255, 0.18);
+}
+
+/* Multiplicador junto a la puntuación */
+.value .mult {
+  margin-right: 8px;
+  font-size: 15px;
+  color: #ffd257;
+  text-shadow: 0 0 10px rgba(255, 190, 60, 0.7);
+  vertical-align: 3px;
+}
+
+/* Avisos de logros sobre cada mesa (pasarela, jackpot…) */
+.callout {
+  top: 24%;
+  text-align: center;
+  font-weight: 900;
+  font-size: 34px;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: 0 0 18px rgba(255, 80, 200, 0.9), 0 2px 0 #7a2cff;
+  opacity: 0;
+  white-space: nowrap;
+  z-index: 6;
+}
+.callout small {
+  display: block;
+  font-size: 20px;
+  color: #ffd257;
+  text-shadow: 0 0 12px rgba(255, 180, 40, 0.8);
+}
+.callout.big {
+  font-size: 46px;
+  color: #ffe27a;
+}
+.callout.show {
+  animation: callout 1.4s ease-out forwards;
+}
+@keyframes callout {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.12);
+  }
+  25% {
+    transform: translateX(-50%) scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-24px);
+  }
 }
