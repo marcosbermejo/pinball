@@ -1,24 +1,9 @@
 // Nombres de jugador: los aleatorios para invitados y la validación de los que elige cada uno.
 
-const WORDS = {
-  // Adjetivos sin género para que siempre concuerden ("Bola Veloz", "Rebote Veloz").
-  es: {
-    nouns: ['Flipper', 'Bumper', 'Rebote', 'Rayo', 'Cometa', 'Turbo', 'Neón', 'Combo', 'Jackpot', 'Bola', 'Tilt', 'Spinner'],
-    adjs: ['Veloz', 'Feroz', 'Audaz', 'Letal', 'Brutal', 'Bestial', 'Infernal', 'Estelar', 'Salvaje', 'Fugaz', 'Voraz', 'Épico'],
-    order: (n, a) => `${n} ${a}`,
-  },
-  en: {
-    nouns: ['Flipper', 'Bumper', 'Comet', 'Bolt', 'Spinner', 'Jackpot', 'Tilt', 'Combo', 'Rebound', 'Plunger', 'Orbit', 'Pinball'],
-    adjs: ['Swift', 'Wild', 'Mighty', 'Neon', 'Turbo', 'Cosmic', 'Electric', 'Lucky', 'Rapid', 'Savage', 'Golden', 'Atomic'],
-    order: (n, a) => `${a} ${n}`,
-  },
-};
-
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-
-export function randomName(lang) {
-  const w = WORDS[lang] || WORDS.en;
-  return `${w.order(pick(w.nouns), pick(w.adjs))} ${100 + Math.floor(Math.random() * 900)}`;
+// Nombre de invitado: "Guest" y un número de 5 cifras (en todos los idiomas). No es único:
+// el jugador se identifica por su cuenta, no por el nombre.
+export function randomName() {
+  return `Guest ${10000 + Math.floor(Math.random() * 90000)}`;
 }
 
 // Filtro básico de insultos (castellano e inglés). No es perfecto: es para frenar lo obvio en

@@ -111,7 +111,7 @@ async function handleApi(req, res, path) {
     if (!allowGuest(req)) return json(res, 429, { error: 'rate-limited' });
     const body = await readBody(req);
     const lang = validLang(body.lang) || 'en';
-    const { user, token } = await store.create({ name: randomName(lang), lang });
+    const { user, token } = await store.create({ name: randomName(), lang });
     return json(res, 201, { token, profile: publicProfile(user) });
   }
   if (path === '/api/me') {
