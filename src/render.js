@@ -326,14 +326,50 @@ export class TableView {
     this.plunger = mesh;
   }
 
+  // Una malla por bola, creada al aparecer y retirada al desaparecer (multibola).
   addBall() {
-    const r = TABLE.ballRadius;
-    this.ball = new THREE.Mesh(
-      new THREE.SphereGeometry(r, 32, 24),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.08 }),
-    );
-    this.ball.castShadow = true;
-    this.scene.add(this.ball);
+    this.ballGeo = new THREE.SphereGeometry(TABLE.ballRadius, 32, 24);
+    this.ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.08 });
+    this.giftMat = new THREE.MeshStandardMaterial({
+      color: 0xffc23a,
+      metalness: 1,
+      roughness: 0.15,
+      emissive: 0xff9a00,
+      emissiveIntensity: 0.35,
+    });
+    this.ballMeshes = new Map(); // id -> malla
+  }
+
+  syncBalls(balls) {
+    const seen = new Set();
+    for (const b of balls) {
+      seen.add(b.id);
+      let mesh = this.ballMeshes.get(b.id);
+      const isNew = !mesh;
+      if (isNew) {
+        mesh = new THREE.Mesh(this.ballGeo, b.gift ? this.giftMat : this.ballMat);
+        mesh.castShadow = true;
+        this.scene.add(mesh);
+        this.ballMeshes.set(b.id, mesh);
+      }
+      // Al caer por el desagüe, la bola se hunde bajo la mesa.
+      let h = b.r;
+      if (b.y < 4 && b.x < TABLE.laneX) h -= (4 - b.y) * 0.9;
+      const prev = mesh.position.clone();
+      mesh.position.copy(to3(b.x, b.y, h));
+      const move = mesh.position.clone().sub(prev);
+      move.y = 0;
+      const dist = move.length();
+      if (!isNew && dist > 0 && dist < 10) {
+        const axis = new THREE.Vector3(move.z, 0, -move.x).normalize();
+        mesh.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, dist / b.r));
+      }
+    }
+    for (const [id, mesh] of this.ballMeshes) {
+      if (seen.has(id)) continue;
+      this.scene.remove(mesh);
+      this.ballMeshes.delete(id);
+    }
   }
 
   setAspect(aspect) {
@@ -350,24 +386,7 @@ export class TableView {
   sync(state, dt) {
     const decay = Math.exp(-dt * 7);
 
-    const b = state.ball;
-    if (b) {
-      // Al caer por el desagüe, la bola se hunde bajo la mesa.
-      let h = b.r;
-      if (b.y < 4 && b.x < TABLE.laneX) h -= (4 - b.y) * 0.9;
-      const prev = this.ball.position.clone();
-      this.ball.position.copy(to3(b.x, b.y, h));
-      const move = this.ball.position.clone().sub(prev);
-      move.y = 0;
-      const dist = move.length();
-      if (dist > 0 && dist < 10) {
-        const axis = new THREE.Vector3(move.z, 0, -move.x).normalize();
-        this.ball.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, dist / b.r));
-      }
-      this.ball.visible = true;
-    } else {
-      this.ball.visible = false;
-    }
+    this.syncBalls(state.balls);
 
     for (const { flipper, group } of this.flipperMeshes) group.rotation.y = flipper.angle;
 

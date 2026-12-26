@@ -22,7 +22,17 @@ const hud = {
   msg: $('message'),
   overlay: $('remote-overlay'),
   net: $('net'),
+  toast: $('toast'),
 };
+
+// Aviso temporal en la mitad del jugador (bola regalada, bola perdida…).
+let toastTimer = null;
+function toast(text, kind = '') {
+  hud.toast.textContent = text;
+  hud.toast.className = `half-left show ${kind}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (hud.toast.className = 'half-left'), 2200);
+}
 
 const fmt = (n) => n.toLocaleString('es-ES');
 
@@ -31,6 +41,7 @@ local.onMessage = (text) => {
   hud.msg.textContent = text;
   hud.msg.classList.toggle('hidden', !text);
 };
+local.onToast = toast;
 local.onMessage('Mantén ESPACIO para cargar el lanzador');
 
 // ---------- Red ----------
@@ -63,11 +74,21 @@ net.on('status', (status) => {
   }
 });
 
+// Pierdes una bola propia -> se la regalamos al rival (el WebSocket garantiza que llega).
+local.onBallLost = () => {
+  if (net.connected) {
+    net.send({ k: 'gift' });
+    toast('Has perdido la bola: el rival recibe una bola gratis', 'lost');
+  } else toast('Bola perdida', 'lost');
+};
+
 let received = 0;
 net.on('message', (msg, recvTime) => {
   if (msg.k === 'snap') {
     remote.push(msg, recvTime);
     received++;
+  } else if (msg.k === 'gift') {
+    local.receiveGift();
   }
 });
 net.start();

@@ -108,6 +108,32 @@ body {
   opacity: 0;
 }
 
+#toast {
+  top: 40%;
+  padding: 12px 22px;
+  border-radius: 12px;
+  background: rgba(10, 12, 30, 0.85);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%) scale(0.9);
+  transition: opacity 0.25s, transform 0.25s;
+}
+#toast.show {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+}
+#toast.gift {
+  color: #ffd257;
+  border: 1px solid rgba(255, 200, 60, 0.6);
+  box-shadow: 0 0 24px rgba(255, 180, 40, 0.35);
+}
+#toast.lost {
+  color: #ff8a8a;
+  border: 1px solid rgba(255, 110, 110, 0.4);
+}
+
 #net {
   position: fixed;
   bottom: 12px;

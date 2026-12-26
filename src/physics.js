@@ -12,8 +12,12 @@ function closestOnSegment(px, py, ax, ay, bx, by) {
   return { x: ax + dx * t, y: ay + dy * t, t };
 }
 
+let nextBallId = 1;
+
 export class Ball {
-  constructor(x, y, r = 1.1) {
+  constructor(x, y, r = 1.1, opts = {}) {
+    this.id = nextBallId++;
+    this.gift = !!opts.gift; // bola regalada por el rival: si se pierde, desaparece
     this.x = x;
     this.y = y;
     this.vx = 0;
@@ -89,7 +93,7 @@ export class World {
     this.segments = [];
     this.bumpers = [];
     this.flippers = [];
-    this.ball = null;
+    this.balls = [];
     this.listeners = [];
   }
 
@@ -103,10 +107,11 @@ export class World {
 
   step(dt) {
     for (const f of this.flippers) f.update(dt);
+    // Las bolas no chocan entre sí (de momento): cada una se mueve por separado.
+    for (const b of this.balls) this.stepBall(b, dt);
+  }
 
-    const b = this.ball;
-    if (!b) return;
-
+  stepBall(b, dt) {
     b.vy -= this.gravity * dt;
     // Pequeño rozamiento de rodadura.
     const damp = 1 - 0.12 * dt;
