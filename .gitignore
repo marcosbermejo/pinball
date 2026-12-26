@@ -3,3 +3,8 @@ dist
 .claude/*
 !.claude/launch.json
 .DS_Store
+
+# Claves (nunca al repo)
+.env
+.env.*
+!.env.example

@@ -2,6 +2,7 @@ import './style.css';
 import { LocalTable, RemoteTable, BALLS } from './game.js';
 import { SplitRenderer, THEMES } from './render.js';
 import { Net } from './net.js';
+import { audio } from './audio.js';
 
 const STEP = 1 / 480; // paso fijo de física
 const SEND_INTERVAL = 1000 / 60; // snapshots a ~60 Hz
@@ -120,7 +121,11 @@ function wireLocal(local) {
     const rest = left === 0 ? 'Era tu última bola' : `Te quedan ${left}`;
     toast(rivalAlive ? `Bola perdida: el rival recibe una bola gratis · ${rest}` : `Bola perdida · ${rest}`, 'lost');
   };
-  local.onOut = () => toast('Te has quedado sin bolas', 'lost');
+  local.onOut = () => {
+    audio.play('out');
+    toast('Te has quedado sin bolas', 'lost');
+  };
+  local.onSound = (name) => audio.play(name);
   local.onChange();
 }
 
@@ -268,6 +273,11 @@ function applyMatch(room) {
     }
   }
   if (prev.phase !== 'playing' && m.phase === 'playing') goFlash = now; // "¡YA!"
+  if (prev.phase !== 'over' && m.phase === 'over' && m.result && game.role) {
+    const w = m.result.winner;
+    audio.play(w === 0 ? 'draw' : game.role === 'spectator' || w === net.slot ? 'win' : 'lose');
+  }
+  audio.playMusic(m.phase === 'countdown' || m.phase === 'playing' ? 'music-match' : 'music-menu');
   game.match = {
     phase: m.phase,
     round: m.round,
@@ -297,6 +307,7 @@ function applyMatch(room) {
 }
 
 let goFlash = -1e9;
+let lastTick = null;
 function updateClock(now) {
   const m = game.match;
   if (!game.role) return;
@@ -315,7 +326,13 @@ function updateClock(now) {
   let big = '';
   if (m.phase === 'countdown') big = String(Math.max(1, Math.ceil((m.startAt - now) / 1000)));
   else if (m.phase === 'playing' && now - goFlash < 800) big = '¡YA!';
-  if (hud.countdown.textContent !== big) hud.countdown.textContent = big;
+  if (hud.countdown.textContent !== big) {
+    if (big && big !== '¡YA!') audio.play('beep');
+    hud.countdown.textContent = big;
+  }
+  // Últimos 10 segundos: tic-tac.
+  if (m.phase === 'playing' && secs <= 10 && secs > 0 && secs !== lastTick) audio.play('tick');
+  lastTick = secs;
   show(hud.countdown, !!big);
 }
 
@@ -486,6 +503,23 @@ window.addEventListener('blur', () => {
   game.local.releasePlunger();
 });
 
+// ---------- Sonido ----------
+const muteBtn = $('mute');
+const paintMute = () => (muteBtn.textContent = audio.muted ? '🔇' : '🔊');
+muteBtn.onclick = () => {
+  audio.toggleMute();
+  paintMute();
+  muteBtn.blur();
+};
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && e.target.tagName !== 'INPUT') {
+    audio.toggleMute();
+    paintMute();
+  }
+});
+paintMute();
+audio.playMusic('music-menu');
+
 // ---------- Bucle ----------
 let last = performance.now();
 let lastSend = 0;
@@ -589,4 +623,4 @@ if (initialCode) {
 }
 
 // Acceso para depurar desde la consola.
-window.pinpals = { game, net };
+window.pinpals = { game, net, audio };

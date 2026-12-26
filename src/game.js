@@ -32,11 +32,13 @@ export class LocalTable {
     this.onToast = () => {};
     this.onBallLost = () => {}; // se perdió una bola propia: hay que regalársela al rival
     this.onOut = () => {}; // te has quedado sin bolas
+    this.onSound = () => {}; // nombre de un efecto de sonido (ver audio.js)
 
     this.world.on((type, obj) => {
       obj.hits = (obj.hits || 0) + 1;
       if (type === 'bumper') this.addScore(obj.points);
       if (type === 'slingshot') this.addScore(10);
+      this.onSound(type); // 'bumper' | 'slingshot' | 'gate'
     });
     this.queueBall('own');
   }
@@ -98,6 +100,7 @@ export class LocalTable {
   // con un pequeño empujón aleatorio para que no sea siempre igual.
   receiveGift() {
     if (this.state.out || this.phase !== 'playing') return; // a un eliminado no le resucita
+    this.onSound('gift');
     const ball = new Ball(-2 + (Math.random() * 2 - 1) * 10, 92, TABLE.ballRadius, { gift: true });
     ball.vx = (Math.random() * 2 - 1) * 20;
     ball.vy = -10;
@@ -109,10 +112,12 @@ export class LocalTable {
     const balls = this.world.balls;
     balls.splice(balls.indexOf(ball), 1);
     if (ball.gift) {
+      this.onSound('gift-lost');
       this.onToast('Bola gratis perdida', 'lost');
     } else {
       // Bola propia: va al rival y, si te quedan, te sale otra.
       this.state.ballsLeft--;
+      this.onSound('drain');
       this.onBallLost(this.state.ballsLeft);
       if (this.state.ballsLeft > 0) this.queueBall('own');
     }
@@ -125,7 +130,9 @@ export class LocalTable {
   }
 
   setFlipper(side, on) {
-    this.table.flippers[side].active = on;
+    const f = this.table.flippers[side];
+    if (on && !f.active && this.phase !== 'over') this.onSound('flipper');
+    f.active = on;
   }
 
   startCharge() {
@@ -142,6 +149,7 @@ export class LocalTable {
       // no quede por debajo del segmento (si no, la colisión la empuja hacia abajo).
       b.y = Math.max(b.y, ballStart().y);
       b.vy = 150 + 110 * st.plungerCharge;
+      this.onSound('launch');
       this.onMessage('');
     }
     st.plungerCharge = 0;
