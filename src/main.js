@@ -20,8 +20,6 @@ const hud = {
   roomCode: $('room-code'),
   spectators: $('spectators'),
   copyLink: $('copy-link'),
-  leftCard: $('left-card'),
-  rightCard: $('right-card'),
   leftAvatar: $('left-avatar'),
   rightAvatar: $('right-avatar'),
   leftMult: $('left-mult'),
@@ -100,6 +98,7 @@ function setupGame(role, slot) {
     game.remotes[2].onEvent = (key, points, vars) => callout('right', key, points, vars);
     setMessage('msg.spectator');
   }
+  show($('center'), true);
   paintLabels();
   for (const r of Object.values(game.remotes)) r.interpDelay = 30;
 }
@@ -121,8 +120,6 @@ function paintLabels() {
   hud.rightLabel.textContent = right.name;
   hud.leftAvatar.textContent = left.avatar || DEFAULT_AVATAR;
   hud.rightAvatar.textContent = right.avatar || '❔';
-  show(hud.leftCard, true);
-  show(hud.rightCard, true);
 }
 
 // ---------- Avisos ----------

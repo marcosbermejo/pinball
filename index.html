@@ -8,41 +8,36 @@
   <body>
     <div id="app"></div>
 
-    <!-- Marcadores: superpuestos en la esquina superior derecha de cada mesa -->
-    <div class="seat-card left hidden" id="left-card">
-      <span class="avatar" id="left-avatar"></span>
-      <span class="info">
-        <span class="label" id="left-label" data-i18n="label.you">TÚ</span>
+    <!-- Columna central, entre las dos mesas: reloj, marcadores, sala y red -->
+    <aside id="center" class="hidden">
+      <div id="clock">3:00</div>
+      <div class="seat-card left" id="left-card">
+        <span class="who"><span class="avatar" id="left-avatar"></span><span class="label" id="left-label" data-i18n="label.you">TÚ</span></span>
         <span class="value"><span class="mult" id="left-mult"></span><span id="left-score">0</span></span>
         <span class="balls" id="left-balls"></span>
-      </span>
-    </div>
-    <div class="seat-card right rival hidden" id="right-card">
-      <span class="avatar" id="right-avatar"></span>
-      <span class="info">
-        <span class="label" id="right-label" data-i18n="label.rival">RIVAL</span>
+      </div>
+      <div class="vs">VS</div>
+      <div class="seat-card right rival" id="right-card">
+        <span class="who"><span class="avatar" id="right-avatar"></span><span class="label" id="right-label" data-i18n="label.rival">RIVAL</span></span>
         <span class="value"><span class="mult" id="right-mult"></span><span id="right-score">—</span></span>
         <span class="balls" id="right-balls"></span>
-      </span>
-    </div>
-
-    <div id="clock" class="hidden">3:00</div>
+      </div>
+      <div class="grow"></div>
+      <div id="room-bar">
+        <button id="room-code" data-i18n-title="room.codeTitle"></button>
+        <button id="copy-link" data-i18n="room.copy"></button>
+        <span data-i18n-title="room.spectators">👁 <b id="spectators">0</b></span>
+      </div>
+      <div id="net"></div>
+    </aside>
     <div id="countdown" class="hidden"></div>
 
-    <div id="room-bar" class="hidden">
-      <button id="room-code" data-i18n-title="room.codeTitle"></button>
-      <button id="copy-link" data-i18n="room.copy"></button>
-      <span data-i18n-title="room.spectators">👁 <b id="spectators">0</b></span>
-    </div>
-
-    <div class="divider"></div>
     <div id="overlay-left" class="overlay half-left hidden"></div>
     <div id="overlay-right" class="overlay half-right hidden"></div>
     <div id="message" class="half-left hidden"></div>
     <div id="toast" class="half-left"></div>
     <div id="callout-left" class="callout half-left"></div>
     <div id="callout-right" class="callout half-right"></div>
-    <div id="net" class="hidden"></div>
     <div id="modal" class="hidden"></div>
     <button id="mute" data-i18n-title="mute.title">🔊</button>
 

@@ -25,7 +25,7 @@ export function buildTable() {
   };
 
   // Paredes exteriores
-  add(-25, 26, -25, 75); // izquierda
+  add(-25, 18, -25, 75); // izquierda
   add(25, 0, 25, 75); // derecha (exterior del pasillo)
 
   // Arco superior: semicircunferencia de centro (0,75) y radio 25
@@ -43,13 +43,16 @@ export function buildTable() {
   // Inclinada hacia el área de juego, para que una bola que cae encima ruede fuera del pasillo.
   add(T.laneX, 68, 25, 74, { oneWay: true, id: 'gate', visible: false, restitution: 0.3, radius: 0.2 });
 
-  // Guías hacia los flippers
-  add(-25, 26, -10.34, 14.88); // tangente a la base del flipper: sin hueco donde se quede parada
-  add(21, 26, 6.34, 14.88);
+  // Guías hacia los flippers. Todo el conjunto inferior (guías, gomas y flippers) va pegado
+  // al fondo de la mesa: Y0 es la altura de los pivotes de los flippers.
+  const Y0 = 6;
+  const dy = Y0 - 14; // la geometría se diseñó con los pivotes en y=14
+  add(-25, 26 + dy, -10.34, 14.88 + dy); // tangente a la base del flipper: sin hueco donde se quede parada
+  add(21, 26 + dy, 6.34, 14.88 + dy);
 
   // Slingshots (cara diagonal con patada)
-  const slingL = add(-25, 36, -15, 17.7, { kick: 30, restitution: 0.5, visible: false });
-  const slingR = add(21, 36, 11, 17.7, { kick: 30, restitution: 0.5, visible: false });
+  const slingL = add(-25, 36 + dy, -15, 17.7 + dy, { kick: 30, restitution: 0.5, visible: false });
+  const slingR = add(21, 36 + dy, 11, 17.7 + dy, { kick: 30, restitution: 0.5, visible: false });
 
   // Pop bumpers
   world.bumpers.push(new Bumper(-12, 64, 3));
@@ -86,10 +89,10 @@ export function buildTable() {
       [-10, 87, 7.5],
       [-16.5, 80, 7],
       [-17.5, 68, 6],
-      [-18, 50, 4.5],
-      [-17.5, 34, 2.5],
-      [-15, 25, 0.8],
-      [-13.5, 21, 0],
+      [-18, 48, 4.5],
+      [-17.5, 28, 2.5],
+      [-15, 17, 0.8],
+      [-13.5, 13, 0],
     ],
     speed: 95, // unidades por segundo sobre la pasarela
   };
@@ -98,8 +101,8 @@ export function buildTable() {
   const saucer = { x: -21, y: 63, r: 1.5, hold: 1.1, eject: [26, -18] };
 
   // Flippers
-  const left = new Flipper(-11, 14, { length: 7.8, rest: deg(-30), up: deg(32) });
-  const right = new Flipper(7, 14, { length: 7.8, rest: deg(210), up: deg(148) });
+  const left = new Flipper(-11, Y0, { length: 7.8, rest: deg(-30), up: deg(32) });
+  const right = new Flipper(7, Y0, { length: 7.8, rest: deg(210), up: deg(148) });
   world.flippers.push(left, right);
 
   return {
@@ -110,8 +113,8 @@ export function buildTable() {
     saucer,
     flippers: { left, right },
     slingshots: [
-      { segment: slingL, points: [[-25, 36], [-25, 26], [-15, 17.7]] },
-      { segment: slingR, points: [[21, 36], [21, 26], [11, 17.7]] },
+      { segment: slingL, points: [[-25, 36 + dy], [-25, 26 + dy], [-15, 17.7 + dy]] },
+      { segment: slingR, points: [[21, 36 + dy], [21, 26 + dy], [11, 17.7 + dy]] },
     ],
   };
 }

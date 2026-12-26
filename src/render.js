@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { TABLE, smoothPath } from './table.js';
 
 const to3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
+const GUTTER = 230; // ancho de la columna central, en píxeles (igual que --gutter en style.css)
 
 export const THEMES = {
   blue: {
@@ -50,16 +51,21 @@ export class SplitRenderer {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.renderer.setSize(this.width, this.height);
+    for (const v of this.views) v.setAspect(this.viewWidth() / this.height);
+  }
+
+  // Con dos mesas dejamos una columna libre en el centro (reloj y marcadores, ver --gutter).
+  viewWidth() {
     const n = Math.max(1, this.views.length);
-    for (const v of this.views) v.setAspect(this.width / n / this.height);
+    return n === 2 ? (this.width - GUTTER) / 2 : this.width / n;
   }
 
   render() {
-    const n = this.views.length;
-    const w = this.width / n;
+    const w = this.viewWidth();
     this.views.forEach((v, i) => {
-      this.renderer.setViewport(i * w, 0, w, this.height);
-      this.renderer.setScissor(i * w, 0, w, this.height);
+      const x = i === 0 ? 0 : this.width - w;
+      this.renderer.setViewport(x, 0, w, this.height);
+      this.renderer.setScissor(x, 0, w, this.height);
       this.renderer.render(v.scene, v.camera);
     });
   }
@@ -515,7 +521,7 @@ export class TableView {
       const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x4a3a20, transparent: true });
       const m = new THREE.Mesh(new THREE.CircleGeometry(1.6, 28), mat);
       m.rotation.x = -Math.PI / 2;
-      m.position.copy(to3(-8 + i * 4, 32, 0.04));
+      m.position.copy(to3(-8 + i * 4, 26, 0.04));
       this.scene.add(m);
       return mat;
     });
@@ -563,7 +569,7 @@ export class TableView {
       if (isNew) mesh.userData.born = performance.now();
       // Al caer por el desagüe, la bola se hunde bajo la mesa.
       let h = b.r + (b.z || 0);
-      if (b.y < 4 && b.x < TABLE.laneX) h -= (4 - b.y) * 0.9;
+      if (b.y < 0 && b.x < TABLE.laneX) h += b.y * 0.9;
       // La bola regalada "cae" sobre la mesa al aparecer.
       if (b.gift) {
         const k = Math.max(0, 1 - (performance.now() - mesh.userData.born) / 450);
