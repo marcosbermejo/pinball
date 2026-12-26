@@ -35,32 +35,23 @@ local.onMessage('Mantén ESPACIO para cargar el lanzador');
 
 // ---------- Red ----------
 const net = new Net();
-function statusText(status, detail) {
+function statusText(status) {
   switch (status) {
     case 'signaling':
       return 'Contactando con el servidor…';
     case 'waiting':
       return 'Esperando rival…';
-    case 'dialing': {
-      const ice = net.ice ? ` · ${net.ice}` : '';
-      const retry = net.attempts > 1 ? ` · intento ${net.attempts}` : '';
-      const hint =
-        net.ice === 'failed' || net.attempts > 2
-          ? '<small>La red está bloqueando la conexión directa entre los dos.</small>'
-          : '';
-      return `Conectando con J1…<small>${ice}${retry}</small>${hint}`;
-    }
     case 'full':
       return 'Sala llena. Reintentando…<small>Prueba con otro ?sala=</small>';
     case 'error':
-      return `No se puede contactar con el servidor<small>${detail || ''} · reintentando…</small>`;
+      return 'No se puede contactar con el servidor<small>Reintentando…</small>';
     default:
       return '';
   }
 }
 
-net.on('status', (status, detail) => {
-  hud.overlay.innerHTML = statusText(status, detail);
+net.on('status', (status) => {
+  hud.overlay.innerHTML = statusText(status);
   hud.overlay.classList.toggle('hidden', status === 'connected');
   if (net.slot) {
     hud.mySlot.textContent = `TÚ · J${net.slot}`;
@@ -166,7 +157,7 @@ setInterval(() => {
   received = 0;
   lastStats = now;
   if (!net.connected || net.rtt == null) {
-    const step = { signaling: 'servidor', waiting: 'esperando', dialing: `conectando ${net.ice}`, full: 'sala llena', error: 'error' };
+    const step = { signaling: 'conectando al servidor', waiting: 'esperando rival', full: 'sala llena', error: 'sin servidor' };
     hud.net.innerHTML = `<b>${net.slot ? `J${net.slot}` : '—'}</b> · sin rival · ${step[net.status] ?? net.status}`;
     return;
   }
@@ -175,8 +166,7 @@ setInterval(() => {
   hud.net.innerHTML =
     `<b>J${net.slot}</b> · ping <b>${net.rtt.toFixed(0)} ms</b>` +
     ` · ves al rival con <b class="${cls}">~${delay.toFixed(0)} ms</b> de retraso` +
-    ` · ${hz.toFixed(0)} Hz · jitter ${remote.jitter.toFixed(0)} ms` +
-    (net.route ? ` · ${net.route}` : '');
+    ` · ${hz.toFixed(0)} Hz · jitter ${remote.jitter.toFixed(0)} ms`;
 }, 500);
 
 // Acceso para depurar desde la consola.
