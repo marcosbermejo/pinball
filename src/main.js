@@ -40,7 +40,6 @@ const hud = {
   msg: $('message'),
   toast: $('toast'),
   net: $('net'),
-  help: $('help'),
   me: $('me'),
   meName: $('me-name'),
   meAvatar: $('me-avatar'),
@@ -87,7 +86,6 @@ function setupGame(role, slot) {
     game.views = [local, game.remotes[rivalSlot]];
     wireLocal(local);
     game.remotes[rivalSlot].onEvent = (key, points, vars) => callout('right', key, points, vars);
-    show(hud.help, true);
   } else {
     game.remotes[1] = new RemoteTable();
     game.remotes[2] = new RemoteTable();

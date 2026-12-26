@@ -22,7 +22,6 @@ export default {
   'room.copyPrompt': 'Copy this link:',
   'room.spectators': 'Spectators',
   'mute.title': 'Mute (M)',
-  help: '<kbd>Z</kbd> / <kbd>←</kbd> left flipper · <kbd>/</kbd> / <kbd>→</kbd> right flipper · <kbd>Space</kbd> plunger',
 
   'label.you': 'YOU',
   'label.rival': 'OPPONENT',

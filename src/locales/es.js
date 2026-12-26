@@ -23,7 +23,6 @@ export default {
   'room.copyPrompt': 'Copia este enlace:',
   'room.spectators': 'Espectadores',
   'mute.title': 'Silenciar (M)',
-  help: '<kbd>Z</kbd> / <kbd>←</kbd> flipper izq. · <kbd>/</kbd> / <kbd>→</kbd> flipper der. · <kbd>Espacio</kbd> lanzador',
 
   'label.you': 'TÚ',
   'label.rival': 'RIVAL',
