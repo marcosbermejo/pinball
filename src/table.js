@@ -39,10 +39,13 @@ export function buildTable() {
   // Pasillo del lanzador
   add(T.laneX, 0, T.laneX, 68);
   add(T.laneX, T.plungerY, 25, T.plungerY, { restitution: 0.1, id: 'plunger', visible: false });
+  // Compuerta de un solo sentido en la salida del pasillo: la bola sale, pero no vuelve a entrar.
+  // Inclinada hacia el área de juego, para que una bola que cae encima ruede fuera del pasillo.
+  add(T.laneX, 68, 25, 74, { oneWay: true, id: 'gate', visible: false, restitution: 0.3, radius: 0.2 });
 
   // Guías hacia los flippers
-  add(-25, 26, -12, 15.2);
-  add(21, 26, 8, 15.2);
+  add(-25, 26, -10.34, 14.88); // tangente a la base del flipper: sin hueco donde se quede parada
+  add(21, 26, 6.34, 14.88);
 
   // Slingshots (cara diagonal con patada)
   const slingL = add(-25, 36, -15, 17.7, { kick: 30, restitution: 0.5, visible: false });

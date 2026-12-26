@@ -87,6 +87,7 @@ export class TableView {
     this.addBumpers(world.bumpers);
     this.addFlippers(world.flippers);
     this.addPlunger();
+    this.addGate(world.segments.find((seg) => seg.id === 'gate'));
     this.addBall();
   }
 
@@ -313,6 +314,30 @@ export class TableView {
     });
   }
 
+  // Compuerta del lanzador: una chapa colgada de una bisagra que se levanta al pasar la bola.
+  addGate(seg) {
+    if (!seg) return;
+    const len = Math.hypot(seg.bx - seg.ax, seg.by - seg.ay);
+    const hinge = new THREE.Group();
+    hinge.position.copy(to3((seg.ax + seg.bx) / 2, (seg.ay + seg.by) / 2, TABLE.wallHeight));
+    hinge.rotation.order = 'YXZ';
+    hinge.rotation.y = Math.atan2(seg.by - seg.ay, seg.bx - seg.ax);
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(len, TABLE.wallHeight - 0.3, 0.15),
+      new THREE.MeshStandardMaterial({ color: 0xd9e2f2, metalness: 0.9, roughness: 0.2 }),
+    );
+    plate.position.y = -(TABLE.wallHeight - 0.3) / 2;
+    plate.castShadow = true;
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.18, len + 0.6, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 1, roughness: 0.25 }),
+    );
+    rod.rotation.z = Math.PI / 2;
+    hinge.add(plate, rod);
+    this.scene.add(hinge);
+    this.gate = { seg, hinge, swing: 0 };
+  }
+
   addPlunger() {
     const geo = new THREE.CylinderGeometry(0.9, 0.9, 6, 16);
     geo.rotateX(Math.PI / 2);
@@ -352,9 +377,15 @@ export class TableView {
         this.scene.add(mesh);
         this.ballMeshes.set(b.id, mesh);
       }
+      if (isNew) mesh.userData.born = performance.now();
       // Al caer por el desagüe, la bola se hunde bajo la mesa.
       let h = b.r;
       if (b.y < 4 && b.x < TABLE.laneX) h -= (4 - b.y) * 0.9;
+      // La bola regalada "cae" sobre la mesa al aparecer.
+      if (b.gift) {
+        const k = Math.max(0, 1 - (performance.now() - mesh.userData.born) / 450);
+        h += 14 * k * k;
+      }
       const prev = mesh.position.clone();
       mesh.position.copy(to3(b.x, b.y, h));
       const move = mesh.position.clone().sub(prev);
@@ -395,6 +426,14 @@ export class TableView {
       m.cap.position.y = 2.4 - m.bumper.flash * 0.5;
       m.bumper.flash *= decay;
     }
+    if (this.gate) {
+      // Se abre de golpe al pasar la bola y vuelve a caer suavemente.
+      const g = this.gate;
+      g.swing = Math.max(g.seg.flash, g.swing * Math.exp(-dt * 5));
+      g.hinge.rotation.x = g.swing * 1.2; // se abre hacia el área de juego
+      g.seg.flash = 0;
+    }
+
     for (const m of this.slingMeshes) {
       m.mat.emissiveIntensity = 0.25 + m.segment.flash * 4;
       m.segment.flash *= decay;

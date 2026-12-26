@@ -17,9 +17,9 @@ export class LocalTable {
     this.table = buildTable();
     this.world = this.table.world;
     this.plungerSeg = this.world.segments.find((s) => s.id === 'plunger');
-    this.kickers = this.world.segments.filter((s) => s.kick);
+    this.kickers = this.world.segments.filter((s) => s.kick || s.oneWay);
     this.state = { balls: this.world.balls, score: 0, drains: 0, plungerCharge: 0, charging: false };
-    this.queue = []; // bolas esperando a que el lanzador quede libre: 'own' | 'gift'
+    this.queue = []; // bolas propias esperando a que el lanzador quede libre
     this.onChange = () => {};
     this.onMessage = () => {};
     this.onToast = () => {};
@@ -46,16 +46,20 @@ export class LocalTable {
   // Si el lanzador está libre, coloca la siguiente bola de la cola.
   feedLane() {
     if (!this.queue.length || laneBlocked(this.world.balls)) return;
-    const kind = this.queue.shift();
+    this.queue.shift();
     const s = ballStart();
-    this.world.balls.push(new Ball(s.x, s.y, TABLE.ballRadius, { gift: kind === 'gift' }));
-    this.onMessage(kind === 'gift' ? '¡Bola gratis! Mantén ESPACIO para lanzarla' : 'Mantén ESPACIO para cargar el lanzador');
+    this.world.balls.push(new Ball(s.x, s.y, TABLE.ballRadius));
+    this.onMessage('Mantén ESPACIO para cargar el lanzador');
   }
 
-  // Llega una bola regalada por el rival.
+  // Llega una bola regalada por el rival: cae directamente en la parte alta de la mesa,
+  // con un pequeño empujón aleatorio para que no sea siempre igual.
   receiveGift() {
-    this.queueBall('gift');
-    this.onToast('¡El rival ha perdido una bola: tienes una bola gratis!', 'gift');
+    const ball = new Ball(-2 + (Math.random() * 2 - 1) * 10, 92, TABLE.ballRadius, { gift: true });
+    ball.vx = (Math.random() * 2 - 1) * 20;
+    ball.vy = -10;
+    this.world.balls.push(ball);
+    this.onToast('¡El rival ha perdido una bola: bola gratis en juego!', 'gift');
   }
 
   drain(ball) {
@@ -137,7 +141,7 @@ export class RemoteTable {
   constructor() {
     this.table = buildTable();
     this.world = this.table.world;
-    this.kickers = this.world.segments.filter((s) => s.kick);
+    this.kickers = this.world.segments.filter((s) => s.kick || s.oneWay);
     this.state = { balls: [], score: 0, plungerCharge: 0 };
     this.buffer = []; // snapshots ordenados por tiempo del emisor
     this.offsets = []; // (llegada - envío) recientes, para estimar el desfase de relojes

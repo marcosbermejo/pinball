@@ -27,6 +27,8 @@ export class Ball {
 }
 
 // Segmento estático (pared). `radius` le da grosor; `kick` lo convierte en slingshot.
+// `oneWay`: solo bloquea a las bolas que llegan por su lado izquierdo (según el sentido a->b);
+// por el otro lado se atraviesa (la compuerta del lanzador).
 export class Segment {
   constructor(ax, ay, bx, by, opts = {}) {
     this.ax = ax;
@@ -39,6 +41,13 @@ export class Segment {
     this.visible = opts.visible ?? true;
     this.id = opts.id;
     this.flash = 0;
+    this.oneWay = !!opts.oneWay;
+    if (this.oneWay) {
+      const len = Math.hypot(bx - ax, by - ay);
+      this.nx = -(by - ay) / len; // normal hacia el lado que bloquea
+      this.ny = (bx - ax) / len;
+      this.passing = false;
+    }
   }
 }
 
@@ -151,9 +160,19 @@ export class World {
     const dy = b.y - c.y;
     const dist = Math.hypot(dx, dy);
     const minDist = b.r + s.radius;
-    if (dist >= minDist || dist === 0) return;
+    if (dist >= minDist || dist === 0) {
+      if (s.oneWay) s.passing = false;
+      return;
+    }
     const nx = dx / dist;
     const ny = dy / dist;
+    if (s.oneWay && nx * s.nx + ny * s.ny <= 0) {
+      // La bola la está atravesando por el lado permitido: se abre la compuerta.
+      s.flash = 1;
+      if (!s.passing) this.emit('gate', s);
+      s.passing = true;
+      return;
+    }
     const impact = this.resolve(b, nx, ny, minDist - dist, s.restitution);
     if (s.kick && impact > 6) {
       b.vx += nx * s.kick;
