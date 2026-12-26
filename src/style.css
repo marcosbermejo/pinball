@@ -83,7 +83,15 @@ body {
   border-radius: 12px;
   background: rgba(10, 12, 30, 0.8);
   font-size: 18px;
+  text-align: center;
   transition: opacity 0.3s;
+}
+
+#remote-overlay small {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  opacity: 0.7;
 }
 
 #message {
