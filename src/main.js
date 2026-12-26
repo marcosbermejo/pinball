@@ -3,6 +3,8 @@ import { LocalTable, RemoteTable, BALLS } from './game.js';
 import { SplitRenderer, THEMES } from './render.js';
 import { Net } from './net.js';
 import { audio } from './audio.js';
+import { t, fmt, esc, applyStatic, setLang, getLang, onLangChange, LANGS } from './i18n.js';
+import { profile } from './profile.js';
 
 const STEP = 1 / 480; // paso fijo de física
 const SEND_INTERVAL = 1000 / 60; // snapshots a ~60 Hz
@@ -32,11 +34,20 @@ const hud = {
   toast: $('toast'),
   net: $('net'),
   help: $('help'),
+  me: $('me'),
+  meName: $('me-name'),
+  profile: $('profile'),
+  profileName: $('profile-name'),
+  profileLang: $('profile-lang'),
+  profileError: $('profile-error'),
+  profileStats: $('profile-stats'),
 };
 
-const fmt = (n) => n.toLocaleString('es-ES');
 const show = (el, on) => el.classList.toggle('hidden', !on);
 const shareUrl = (code) => `${location.origin}${location.pathname}?sala=${code}`;
+// Nombre de un jugador de la sala (escapado: lo escribe el propio jugador).
+const nameOf = (slot) => esc(net.room?.players[slot - 1]?.name || `J${slot}`);
+const rivalSlot = () => (net.slot === 1 ? 2 : 1);
 
 // ---------- Estado de la partida ----------
 // Se monta al recibir "welcome": como jugador (tu mesa + la del rival) o como espectador (las dos).
@@ -66,8 +77,6 @@ function setupGame(role, slot) {
     split.createView(game.remotes[rivalSlot].table, THEMES.red);
     game.views = [local, game.remotes[rivalSlot]];
     wireLocal(local);
-    hud.leftLabel.textContent = `TÚ · J${slot}`;
-    hud.rightLabel.textContent = `RIVAL · J${rivalSlot}`;
     show(hud.help, true);
   } else {
     game.remotes[1] = new RemoteTable();
@@ -75,15 +84,33 @@ function setupGame(role, slot) {
     split.createView(game.remotes[1].table, THEMES.blue);
     split.createView(game.remotes[2].table, THEMES.red);
     game.views = [game.remotes[1], game.remotes[2]];
-    hud.leftLabel.textContent = 'J1';
-    hud.rightLabel.textContent = 'J2';
-    hud.msg.textContent = 'Modo espectador';
-    show(hud.msg, true);
+    setMessage('msg.spectator');
   }
+  paintLabels();
   for (const r of Object.values(game.remotes)) r.interpDelay = 30;
 }
 
+// Nombres encima de cada marcador.
+function paintLabels() {
+  const players = net.room?.players || [];
+  if (game.role === 'player') {
+    hud.leftLabel.textContent = profile.data?.name || t('label.you');
+    hud.rightLabel.textContent = players[rivalSlot() - 1]?.name || t('label.rival');
+  } else if (game.role === 'spectator') {
+    hud.leftLabel.textContent = players[0]?.name || 'J1';
+    hud.rightLabel.textContent = players[1]?.name || 'J2';
+  }
+}
+
 // ---------- Avisos ----------
+// El mensaje de abajo se guarda como clave para poder retraducirlo si cambias de idioma.
+let messageKey = '';
+function setMessage(key) {
+  messageKey = key;
+  hud.msg.textContent = key ? t(key) : '';
+  show(hud.msg, !!key);
+}
+
 let toastTimer = null;
 function toast(text, kind = '') {
   hud.toast.textContent = text;
@@ -98,7 +125,7 @@ function renderBalls(el, left, out) {
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   el.classList.toggle('out', !!out);
-  if (out) el.textContent = 'SIN BOLAS';
+  if (out) el.textContent = t('balls.out');
   else {
     el.innerHTML = Array.from({ length: BALLS }, (_, i) => (i < left ? '●' : '<span class="gone">●</span>')).join('');
   }
@@ -109,21 +136,18 @@ function wireLocal(local) {
     hud.leftScore.textContent = fmt(local.state.score);
     renderBalls(hud.leftBalls, local.state.ballsLeft, local.state.out);
   };
-  local.onMessage = (text) => {
-    hud.msg.textContent = text;
-    show(hud.msg, !!text);
-  };
-  local.onToast = toast;
+  local.onMessage = setMessage;
+  local.onToast = (key, kind) => toast(t(key), kind);
   // Pierdes una bola propia -> se la regalamos al rival (el WebSocket garantiza que llega).
   local.onBallLost = (left) => {
     const rivalAlive = net.connected && !net.rival?.out && game.match.phase === 'playing';
     if (rivalAlive) net.send({ k: 'gift' });
-    const rest = left === 0 ? 'Era tu última bola' : `Te quedan ${left}`;
-    toast(rivalAlive ? `Bola perdida: el rival recibe una bola gratis · ${rest}` : `Bola perdida · ${rest}`, 'lost');
+    const rest = left === 0 ? t('toast.lastBall') : t('toast.ballsLeft', { n: left });
+    toast(t(rivalAlive ? 'toast.ballLostGift' : 'toast.ballLost', { rest }), 'lost');
   };
   local.onOut = () => {
     audio.play('out');
-    toast('Te has quedado sin bolas', 'lost');
+    toast(t('toast.out'), 'lost');
   };
   local.onSound = (name) => audio.play(name);
   local.onChange();
@@ -132,6 +156,7 @@ function wireLocal(local) {
 // ---------- Pantalla de inicio ----------
 const net = new Net();
 
+// error: código de error (se traduce con t('error.<código>')).
 function showLobby(error = '') {
   net.leave();
   if (game.role) {
@@ -140,13 +165,15 @@ function showLobby(error = '') {
     return;
   }
   history.replaceState(null, '', location.pathname);
-  hud.lobbyError.textContent = error;
+  hud.lobbyError.textContent = error ? t(`error.${error}`) : '';
   show(hud.lobby, true);
   show(hud.searching, false);
 }
 
 function startJoin(mode) {
+  if (!profile.data) return; // aún cargando el perfil
   hud.lobbyError.textContent = '';
+  net.token = profile.token;
   if (mode.type === 'quick') show(hud.searching, true);
   net.join(mode);
 }
@@ -157,7 +184,7 @@ $('btn-cancel').onclick = () => showLobby();
 $('join-form').onsubmit = (e) => {
   e.preventDefault();
   const code = hud.codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length < 4) hud.lobbyError.textContent = 'Escribe el código de la sala';
+  if (code.length < 4) hud.lobbyError.textContent = t('lobby.enterCode');
   else startJoin({ type: 'code', code });
 };
 hud.codeInput.oninput = () => (hud.codeInput.value = hud.codeInput.value.toUpperCase());
@@ -166,17 +193,20 @@ async function copyLink(button) {
   try {
     await navigator.clipboard.writeText(shareUrl(net.code));
     const old = button.textContent;
-    button.textContent = '¡Copiado!';
+    button.textContent = t('room.copied');
     setTimeout(() => (button.textContent = old), 1500);
   } catch {
-    prompt('Copia este enlace:', shareUrl(net.code));
+    prompt(t('room.copyPrompt'), shareUrl(net.code));
   }
 }
 hud.copyLink.onclick = () => copyLink(hud.copyLink);
+const paintRoomCode = () => {
+  const reveal = hud.roomCode.classList.contains('revealed');
+  hud.roomCode.textContent = reveal ? t('room.code', { code: net.code }) : t('room.showCode');
+};
 hud.roomCode.onclick = () => {
-  const reveal = !hud.roomCode.classList.contains('revealed');
-  hud.roomCode.classList.toggle('revealed', reveal);
-  hud.roomCode.textContent = reveal ? `Sala ${net.code}` : 'Ver código';
+  hud.roomCode.classList.toggle('revealed');
+  paintRoomCode();
   hud.roomCode.blur();
 };
 // Los botones que se crean dentro de los avisos (copiar enlace, volver al inicio).
@@ -187,7 +217,7 @@ document.addEventListener('click', (e) => {
   if (action === 'rematch') {
     net.send({ k: 'rematch' });
     e.target.disabled = true;
-    e.target.textContent = 'Esperando al rival…';
+    e.target.textContent = t('result.waiting');
   }
 });
 
@@ -208,26 +238,27 @@ net.on('welcome', (msg) => {
     for (const r of Object.values(game.remotes)) r.round = msg.round;
   }
   show(hud.roomBar, true);
-  hud.roomCode.textContent = 'Ver código';
   hud.roomCode.classList.remove('revealed');
+  paintRoomCode();
 });
 
 net.on('error', (code) => {
-  const texts = {
-    'not-found': 'Esa sala no existe o ya ha terminado.',
-    full: 'La sala está llena.',
-    'bad-request': 'No se ha podido entrar en la sala.',
-  };
   if (code === 'replaced') {
-    showModal('Has abierto esta partida en otra pestaña.<small>Sigue jugando desde allí.</small>');
+    showModal(t('error.replaced'));
     return;
   }
-  showLobby(texts[code] || 'Error de conexión.');
+  if (code === 'auth') {
+    // El servidor no reconoce tu perfil (p. ej. se borró la base de datos): empezamos uno nuevo.
+    profile.forget();
+    location.reload();
+    return;
+  }
+  showLobby(['not-found', 'full', 'bad-request'].includes(code) ? code : 'connection');
 });
 
 net.on('status', (status) => {
   if (status === 'reconnecting' && game.role) {
-    hud.net.innerHTML = '<b class="bad">Conexión perdida</b> · reconectando…';
+    hud.net.innerHTML = t('net.lost');
   }
   if (status === 'connecting' && !game.role && net.mode?.type !== 'quick') show(hud.searching, true);
 });
@@ -236,6 +267,7 @@ net.on('room', (room) => {
   hud.spectators.textContent = room.spectators;
   applyMatch(room);
   renderRoom(room);
+  paintLabels();
 });
 
 let received = { 1: 0, 2: 0 };
@@ -292,18 +324,16 @@ function applyMatch(room) {
     local.phase = m.phase;
     if (started) {
       local.waitingLaunch = false; // vuelve a enseñar "Mantén ESPACIO…"
-      local.onMessage('');
+      setMessage('');
     }
     if (m.phase === 'over') {
       for (const side of ['left', 'right']) local.setFlipper(side, false);
       local.state.charging = false;
     }
   }
-  if (m.phase === 'waiting' && local) {
-    hud.msg.textContent = 'La partida empieza cuando llegue tu rival';
-    show(hud.msg, true);
-  } else if (m.phase === 'countdown' && local) show(hud.msg, false);
-  else if (m.phase === 'over') show(hud.msg, game.role === 'spectator');
+  if (m.phase === 'waiting' && local) setMessage('msg.waitRival');
+  else if (m.phase === 'countdown' && local) setMessage('');
+  else if (m.phase === 'over' && local) setMessage('');
 }
 
 let goFlash = -1e9;
@@ -325,9 +355,9 @@ function updateClock(now) {
 
   let big = '';
   if (m.phase === 'countdown') big = String(Math.max(1, Math.ceil((m.startAt - now) / 1000)));
-  else if (m.phase === 'playing' && now - goFlash < 800) big = '¡YA!';
+  else if (m.phase === 'playing' && now - goFlash < 800) big = t('countdown.go');
   if (hud.countdown.textContent !== big) {
-    if (big && big !== '¡YA!') audio.play('beep');
+    if (big && m.phase === 'countdown') audio.play('beep');
     hud.countdown.textContent = big;
   }
   // Últimos 10 segundos: tic-tac.
@@ -337,50 +367,53 @@ function updateClock(now) {
 }
 
 function resultHtml(room) {
-  const { winner, reason } = room.match.result;
+  const { winner, reason, records } = room.match.result;
   const [p1, p2] = room.players;
   const player = game.role === 'player';
   const me = player ? room.players[net.slot - 1] : null;
-  const rival = player ? room.players[net.slot === 1 ? 1 : 0] : null;
-  const name = (slot) => (player ? (slot === net.slot ? 'Tú' : 'El rival') : `J${slot}`);
+  const rival = player ? room.players[rivalSlot() - 1] : null;
 
   let title;
   let cls = '';
-  if (winner === 0) title = 'Empate';
-  else if (!player) title = `Gana J${winner}`;
-  else if (winner === net.slot) [title, cls] = ['¡Has ganado!', 'win'];
-  else [title, cls] = ['Has perdido', 'lose'];
+  if (winner === 0) title = t('result.draw');
+  else if (!player) title = t('result.wins', { name: nameOf(winner) });
+  else if (winner === net.slot) [title, cls] = [t('result.won'), 'win'];
+  else [title, cls] = [t('result.lost'), 'lose'];
 
-  let why = 'Se acabó el tiempo';
-  if (reason === 'abandoned') {
-    const gone = winner === 1 ? 2 : 1;
-    why = player ? 'El rival ha abandonado la partida' : `J${gone} ha abandonado la partida`;
-  } else if (reason === 'out') {
+  let why = t('result.time');
+  if (reason === 'abandoned') why = t('result.abandoned', { name: nameOf(winner === 1 ? 2 : 1) });
+  else if (reason === 'out') {
     const outs = room.players.filter((p) => p?.out);
-    if (outs.length === 2) why = 'Nadie tiene bolas';
+    if (outs.length === 2) why = t('result.noBalls');
     else if (outs[0]) {
       const o = outs[0].slot;
-      why = player && o === net.slot ? 'Te has quedado sin bolas' : `${player ? 'El rival' : `J${o}`} se ha quedado sin bolas`;
+      why = player && o === net.slot ? t('result.youOut') : t('result.out', { name: nameOf(o) });
     }
   }
 
   const scores = player
-    ? `Tú <b>${fmt(me.score)}</b> · Rival <b>${fmt(rival.score)}</b>`
-    : `J1 <b>${fmt(p1.score)}</b> · J2 <b>${fmt(p2.score)}</b>`;
+    ? `${t('result.you')} <b>${fmt(me.score)}</b> · ${nameOf(rivalSlot())} <b>${fmt(rival.score)}</b>`
+    : `${nameOf(1)} <b>${fmt(p1.score)}</b> · ${nameOf(2)} <b>${fmt(p2.score)}</b>`;
 
-  let actions = '<button data-action="lobby">Volver al inicio</button>';
+  // Récord y racha (llegan un momento después: cuando el servidor los ha guardado).
+  let record = '';
+  const mine = player && records?.[net.slot];
+  if (mine?.newBest) record += `<span class="record">${t('result.newBest')}</span>`;
+  if (mine && winner === net.slot && mine.streak >= 2) record += `<span class="record">${t('result.streak', { n: mine.streak })}</span>`;
+
+  let actions = `<button data-action="lobby">${t('result.lobby')}</button>`;
   let note = '';
   if (!room.ended) {
     if (player) {
       const btn = me.rematch
-        ? '<button disabled>Esperando al rival…</button>'
-        : '<button class="primary" data-action="rematch">Revancha</button>';
+        ? `<button disabled>${t('result.waiting')}</button>`
+        : `<button class="primary" data-action="rematch">${t('result.rematch')}</button>`;
       actions = btn + actions;
-      if (rival.rematch && !me.rematch) note = '<small>El rival quiere la revancha</small>';
-      else if (!rival.online) note = '<small>El rival se ha desconectado</small>';
-    } else if (room.players.some((p) => p.rematch)) note = '<small>Esperando revancha…</small>';
+      if (rival.rematch && !me.rematch) note = `<small>${t('result.wantsRematch', { name: nameOf(rivalSlot()) })}</small>`;
+      else if (!rival.online) note = `<small>${t('result.left', { name: nameOf(rivalSlot()) })}</small>`;
+    } else if (room.players.some((p) => p.rematch)) note = `<small>${t('result.waitingRematch')}</small>`;
   }
-  return `<h2 class="${cls}">${title}</h2><small>${why}</small><div class="scores">${scores}</div>${note}<div class="actions">${actions}</div>`;
+  return `<h2 class="${cls}">${title}</h2><small>${why}</small><div class="scores">${scores}</div>${record}${note}<div class="actions">${actions}</div>`;
 }
 
 // Qué ve cada uno según el estado de la sala.
@@ -392,30 +425,26 @@ function renderRoom(room) {
   if (room.match.phase === 'over' && room.match.result) {
     showModal(resultHtml(room));
   } else if (room.ended) {
-    const who = game.role === 'player' && room.ended.slot === net.slot ? 'Tu partida' : `J${room.ended.slot}`;
-    const text =
-      game.role === 'player' && room.ended.slot !== net.slot
-        ? 'El rival ha abandonado la partida'
-        : `${who} ha abandonado la partida`;
-    showModal(`${text}<button data-action="lobby">Volver al inicio</button>`);
+    const text = t('result.abandoned', { name: nameOf(room.ended.slot) });
+    showModal(`${text}<button data-action="lobby">${t('result.lobby')}</button>`);
   } else show(hud.modal, false);
 
   // Texto del aviso para la mesa de un jugador (o su hueco si aún no ha llegado).
   const seatText = (p, isRival) => {
     if (!p) {
       return isRival
-        ? `Esperando rival…<small>Comparte el enlace con tu rival</small><button data-action="copy">Copiar enlace</button>`
-        : 'Esperando jugador…';
+        ? `${t('seat.waitRival')}<small>${t('seat.share')}</small><button data-action="copy">${t('room.copy')}</button>`
+        : t('seat.waitPlayer');
     }
     if (!p.online) {
-      const left = Math.ceil((p.graceMs - (performance.now() - at)) / 1000);
-      const who = isRival ? 'El rival' : `J${p.slot}`;
-      return `${who} se ha desconectado<small>Esperando a que vuelva… ${Math.max(0, left)} s</small>`;
+      const left = Math.max(0, Math.ceil((p.graceMs - (performance.now() - at)) / 1000));
+      return `${t('seat.disconnected', { name: nameOf(p.slot) })}<small>${t('seat.waitBack', { s: left })}</small>`;
     }
     if (p.out && room.match.phase === 'playing') {
-      const other = players[p.slot === 1 ? 1 : 0];
-      const need = `<small>${isRival ? 'Supera' : `J${other.slot} necesita superar`} <b>${fmt(p.score)}</b> para ganar</small>`;
-      return `${isRival ? 'El rival' : `J${p.slot}`} se ha quedado sin bolas${need}`;
+      const other = p.slot === 1 ? 2 : 1;
+      const score = fmt(p.score);
+      const need = isRival ? t('seat.beat', { score }) : t('seat.needBeat', { name: nameOf(other), score });
+      return `${t('seat.out', { name: nameOf(p.slot) })}<small>${need}</small>`;
     }
     return '';
   };
@@ -423,7 +452,7 @@ function renderRoom(room) {
   const ownText = () => {
     const me = players[net.slot - 1];
     if (!me?.out || room.match.phase !== 'playing') return '';
-    return `Te has quedado sin bolas<small>El rival tiene que superar tus <b>${fmt(me.score)}</b> puntos</small>`;
+    return `${t('seat.youOut')}<small>${t('seat.youOutSub', { name: nameOf(rivalSlot()), score: fmt(me.score) })}</small>`;
   };
 
   const paint = () => {
@@ -463,9 +492,8 @@ function renderRoom(room) {
     ballsOf(hud.leftBalls, 1);
     ballsOf(hud.rightBalls, 2);
   } else if (game.role === 'player') {
-    const rivalSlot = net.slot === 1 ? 2 : 1;
     if (!net.rivalOnline) hud.rightScore.textContent = net.rival ? fmt(net.rival.score) : '—';
-    ballsOf(hud.rightBalls, rivalSlot);
+    ballsOf(hud.rightBalls, rivalSlot());
   }
 }
 
@@ -593,34 +621,142 @@ setInterval(() => {
   if (!net.open) return; // el aviso de "reconectando" ya está puesto
 
   if (game.role === 'spectator') {
-    hud.net.innerHTML = `<b>Espectador</b> · J1 ${hz[1].toFixed(0)} Hz · J2 ${hz[2].toFixed(0)} Hz`;
+    hud.net.innerHTML = `<b>${t('net.spectator')}</b> · ${nameOf(1)} ${hz[1].toFixed(0)} Hz · ${nameOf(2)} ${hz[2].toFixed(0)} Hz`;
     return;
   }
-  const rivalSlot = net.slot === 1 ? 2 : 1;
-  const remote = game.remotes[rivalSlot];
+  const remote = game.remotes[rivalSlot()];
   if (!net.rivalOnline || net.rtt == null) {
-    hud.net.innerHTML = `<b>J${net.slot}</b> · sin rival`;
+    hud.net.innerHTML = `<b>J${net.slot}</b> · ${t('net.noRival')}`;
     return;
   }
   const delay = net.rtt / 2 + remote.interpDelay;
   const cls = delay < 80 ? 'good' : delay < 150 ? 'ok' : 'bad';
   hud.net.innerHTML =
-    `<b>J${net.slot}</b> · ping <b>${net.rtt.toFixed(0)} ms</b>` +
-    ` · ves al rival con <b class="${cls}">~${delay.toFixed(0)} ms</b> de retraso` +
-    ` · ${hz[rivalSlot].toFixed(0)} Hz · jitter ${remote.jitter.toFixed(0)} ms`;
+    `<b>J${net.slot}</b> · ` +
+    t('net.line', {
+      rtt: net.rtt.toFixed(0),
+      cls,
+      delay: delay.toFixed(0),
+      hz: hz[rivalSlot()].toFixed(0),
+      jitter: remote.jitter.toFixed(0),
+    });
 }, 500);
 
-// ---------- Arranque ----------
-// Con ?sala=CÓDIGO en la URL entramos directamente (enlace compartido o recarga); si no, inicio.
-const params = new URLSearchParams(location.search);
-const initialCode = (params.get('sala') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-if (initialCode) {
-  show(hud.lobby, false);
-  net.join({ type: 'code', code: initialCode });
-} else {
-  hud.lobbyError.textContent = params.get('error') || '';
-  if (params.get('error')) history.replaceState(null, '', location.pathname);
+// ---------- Perfil ----------
+function paintStats() {
+  const s = profile.data?.stats;
+  if (!s) return;
+  const rate = s.played ? `${Math.round((s.wins / s.played) * 100)} %` : '—';
+  const items = [
+    ['stats.played', fmt(s.played)],
+    ['stats.wins', fmt(s.wins)],
+    ['stats.losses', fmt(s.losses)],
+    ['stats.draws', fmt(s.draws)],
+    ['stats.winRate', rate],
+    ['stats.best', fmt(s.best)],
+    ['stats.streak', fmt(s.streak)],
+    ['stats.bestStreak', fmt(s.bestStreak)],
+  ];
+  hud.profileStats.innerHTML = items.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${t(k)}</span></div>`).join('');
 }
 
+function paintMe() {
+  hud.meName.textContent = profile.data?.name || '';
+  show(hud.me, !!profile.data);
+}
+
+hud.profileLang.innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join('');
+
+async function openProfile() {
+  hud.profileName.value = profile.data?.name || '';
+  hud.profileLang.value = getLang();
+  hud.profileError.textContent = '';
+  paintStats();
+  show(hud.profile, true);
+  // Las estadísticas pueden haber cambiado desde que se cargó la página.
+  try {
+    await profile.load(getLang());
+    paintStats();
+  } catch {}
+}
+const closeProfile = () => show(hud.profile, false);
+
+$('btn-profile').onclick = openProfile;
+$('profile-close').onclick = closeProfile;
+hud.profile.onclick = (e) => e.target === hud.profile && closeProfile();
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape') closeProfile();
+});
+
+// Guardamos con el botón o con Enter, sin depender del envío del formulario.
+$('profile-form').onsubmit = (e) => e.preventDefault();
+$('profile-save').onclick = saveName;
+hud.profileName.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  saveName();
+});
+async function saveName() {
+  hud.profileError.className = '';
+  try {
+    await profile.update({ name: hud.profileName.value });
+    hud.profileName.value = profile.data.name;
+    hud.profileError.textContent = t('profile.saved');
+    hud.profileError.className = 'ok';
+    paintMe();
+  } catch (err) {
+    hud.profileError.textContent = t(err.message.startsWith('name-') ? err.message : 'save-error');
+  }
+}
+
+hud.profileLang.onchange = async () => {
+  setLang(hud.profileLang.value);
+  try {
+    await profile.update({ lang: hud.profileLang.value });
+  } catch {}
+};
+
+// Al cambiar de idioma, volvemos a pintar todo lo que se genera desde el código.
+onLangChange(() => {
+  paintMe();
+  paintStats();
+  paintLabels();
+  paintMute();
+  if (net.code) paintRoomCode();
+  if (messageKey) setMessage(messageKey);
+  if (net.room) renderRoom(net.room);
+  for (const el of [hud.leftBalls, hud.rightBalls]) delete el.dataset.key;
+});
+
+// ---------- Arranque ----------
+applyStatic();
+const params = new URLSearchParams(location.search);
+const initialCode = (params.get('sala') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+if (initialCode) show(hud.lobby, false);
+else {
+  const err = params.get('error');
+  if (err) hud.lobbyError.textContent = t(`error.${err}`);
+  if (err) history.replaceState(null, '', location.pathname);
+}
+
+// Primero el perfil (se crea solo la primera vez); después, si venías con ?sala=CÓDIGO
+// (enlace compartido o recarga), entramos directamente.
+async function boot() {
+  for (;;) {
+    try {
+      await profile.load(getLang());
+      break;
+    } catch {
+      hud.lobbyError.textContent = t('lobby.offline');
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  if (hud.lobbyError.textContent === t('lobby.offline')) hud.lobbyError.textContent = '';
+  if (profile.data.lang !== getLang()) setLang(profile.data.lang);
+  paintMe();
+  if (initialCode) startJoin({ type: 'code', code: initialCode });
+}
+boot();
+
 // Acceso para depurar desde la consola.
-window.pinpals = { game, net, audio };
+window.pinpals = { game, net, audio, profile };

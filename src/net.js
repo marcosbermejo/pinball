@@ -2,22 +2,13 @@
 // La URL del servidor se configura con VITE_SERVER_URL (en Vercel); en local usa el puerto 8080.
 //
 // Formas de entrar: partida rápida (cola), crear sala privada o unirse con un código.
-// Cada pestaña tiene una identidad de jugador (pid) que sobrevive a recargas: con ella el servidor
-// sabe que eres tú al reconectar y te devuelve tu plaza.
+// Te identificas con el token de tu perfil (ver profile.js): con él el servidor sabe que eres tú
+// al reconectar y te devuelve tu plaza.
 
 const RETRY_MS = 1500;
-const FATAL = new Set(['not-found', 'replaced', 'bad-request', 'full']);
+const FATAL = new Set(['not-found', 'replaced', 'bad-request', 'full', 'auth']);
 
-const PID_KEY = 'pinpals-pid';
-export const playerId =
-  sessionStorage.getItem(PID_KEY) ||
-  (() => {
-    const id = crypto.randomUUID();
-    sessionStorage.setItem(PID_KEY, id);
-    return id;
-  })();
-
-function serverBase() {
+export function serverBase() {
   const fromEnv = import.meta.env.VITE_SERVER_URL;
   return (fromEnv || `ws://${location.hostname}:8080`).replace(/\/$/, '');
 }
@@ -25,6 +16,7 @@ function serverBase() {
 export class Net {
   constructor() {
     this.ws = null;
+    this.token = null; // token del perfil; hay que ponerlo antes de join()
     this.mode = null; // { type: 'quick' } | { type: 'create' } | { type: 'code', code }
     this.role = null; // 'player' | 'spectator'
     this.slot = null; // 1 o 2 si eres jugador
@@ -58,7 +50,7 @@ export class Net {
   }
 
   connect() {
-    const q = new URLSearchParams({ pid: playerId });
+    const q = new URLSearchParams({ token: this.token });
     if (this.mode.type === 'quick') q.set('quick', '1');
     else if (this.mode.type === 'create') q.set('create', '1');
     else q.set('sala', this.mode.code);

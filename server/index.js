@@ -5,7 +5,8 @@
 //
 // Reglas de las salas:
 //  - Se entra de tres formas: ?quick=1 (cola de partida rápida), ?create=1 (sala privada nueva)
-//    o ?sala=CÓDIGO (unirse a una existente). Siempre con ?pid=ID del jugador.
+//    o ?sala=CÓDIGO (unirse a una existente). Siempre con ?token=… del perfil del jugador
+//    (cuenta de invitado que se crea con POST /api/guest; ver la API más abajo).
 //  - El primero en una sala es J1, el segundo J2; los demás entran como espectadores.
 //  - Si un jugador se desconecta, su plaza queda reservada: solo él (mismo pid) puede volver y
 //    recupera su puntuación. Si no vuelve a tiempo, la partida termina por abandono.
@@ -22,6 +23,8 @@
 import http from 'node:http';
 import { randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { createStore, publicProfile } from './store.js';
+import { randomName, validateName, validLang } from './names.js';
 
 const PORT = Number(process.env.PORT) || 8080;
 const HEARTBEAT_MS = 5000; // detecta conexiones muertas (pestañas cerradas, wifi caída)
@@ -30,17 +33,21 @@ const PLAY_GRACE_MS = Number(process.env.PLAY_GRACE_MS) || 20_000; // plaza rese
 const MATCH_MS = Number(process.env.MATCH_MS) || 180_000; // duración de la partida
 const COUNTDOWN_MS = Number(process.env.COUNTDOWN_MS) || 3_000; // cuenta atrás antes de empezar
 const BALLS = 3; // bolas propias de cada jugador
+const GUESTS_PER_HOUR = Number(process.env.GUESTS_PER_HOUR) || 30; // cuentas nuevas por IP y hora
+
+const store = createStore();
 const MAX_SPECTATORS = 50;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sin 0/O ni 1/I/L
 const CODE_LENGTH = 5;
 
 /**
- * @typedef {{ pid: string, slot: 1|2, ws: import('ws').WebSocket|null, score: number,
+ * @typedef {{ pid: string, name: string, slot: 1|2, ws: import('ws').WebSocket|null, score: number,
  *             balls: number, out: boolean, rematch: boolean,
  *             deadline: number|null, timer: NodeJS.Timeout|null }} Player
  * @typedef {{ phase: 'waiting'|'countdown'|'playing'|'over', round: number,
  *             startAt: number, endAt: number, timer: NodeJS.Timeout|null,
- *             result: null | { winner: 0|1|2, reason: 'time'|'out'|'abandoned' } }} Match
+ *             result: null | { winner: 0|1|2, reason: 'time'|'out'|'abandoned',
+ *                              records?: Record<number, { newBest: boolean, streak: number }> } }} Match
  * @typedef {{ code: string, players: Player[], spectators: Set<import('ws').WebSocket>,
  *             match: Match, ended: null | { reason: string, slot: number } }} Room
  */
@@ -50,7 +57,96 @@ const rooms = new Map();
 /** Cola de partida rápida: como mucho hay un jugador esperando. */
 let quickWaiting = null; // { ws, pid }
 
+// ---------- API HTTP de perfiles ----------
+//  POST  /api/guest  {lang}          -> crea una cuenta de invitado: { token, profile }
+//  GET   /api/me     (Bearer token)  -> { profile }
+//  PATCH /api/me     {name?, lang?}  -> { profile } | 400 { error }
+// El juego está en otro dominio (Vercel), así que permitimos CORS. No usamos cookies: el token
+// va en la cabecera Authorization, así que ninguna web ajena puede usarlo sin tenerlo.
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-max-age': '86400',
+};
+
+function json(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...CORS });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req) {
+  let data = '';
+  for await (const chunk of req) {
+    data += chunk;
+    if (data.length > 4096) throw new Error('too-big');
+  }
+  return data ? JSON.parse(data) : {};
+}
+
+// Límite de cuentas nuevas por IP, para que nadie llene la base de datos con un bucle.
+const guestHits = new Map(); // ip -> [instantes]
+function allowGuest(req) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const now = Date.now();
+  const hits = (guestHits.get(ip) || []).filter((t) => now - t < 3_600_000);
+  if (hits.length >= GUESTS_PER_HOUR) return false;
+  hits.push(now);
+  guestHits.set(ip, hits);
+  return true;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, hits] of guestHits) if (!hits.some((t) => now - t < 3_600_000)) guestHits.delete(ip);
+}, 600_000).unref();
+
+const bearer = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+
+async function handleApi(req, res, path) {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, CORS);
+    return res.end();
+  }
+  if (path === '/api/guest' && req.method === 'POST') {
+    if (!allowGuest(req)) return json(res, 429, { error: 'rate-limited' });
+    const body = await readBody(req);
+    const lang = validLang(body.lang) || 'en';
+    const { user, token } = await store.create({ name: randomName(lang), lang });
+    return json(res, 201, { token, profile: publicProfile(user) });
+  }
+  if (path === '/api/me') {
+    const user = await store.byToken(bearer(req));
+    if (!user) return json(res, 401, { error: 'auth' });
+    if (req.method === 'GET') return json(res, 200, { profile: publicProfile(user) });
+    if (req.method === 'PATCH') {
+      const body = await readBody(req);
+      const patch = {};
+      if (body.name !== undefined) {
+        const v = validateName(body.name);
+        if (v.error) return json(res, 400, { error: v.error });
+        patch.name = v.name;
+      }
+      if (body.lang !== undefined) {
+        if (!validLang(body.lang)) return json(res, 400, { error: 'lang-invalid' });
+        patch.lang = body.lang;
+      }
+      const updated = await store.update(user.id, patch);
+      if (patch.name) renamePlayer(user.id, patch.name);
+      return json(res, 200, { profile: publicProfile(updated) });
+    }
+  }
+  json(res, 404, { error: 'not-found' });
+}
+
 const server = http.createServer((req, res) => {
+  const path = new URL(req.url, 'http://x').pathname;
+  if (path.startsWith('/api/')) {
+    handleApi(req, res, path).catch((e) => {
+      console.error('api:', e.message);
+      if (!res.headersSent) json(res, e instanceof SyntaxError || e.message === 'too-big' ? 400 : 500, { error: 'server' });
+    });
+    return;
+  }
   // Render usa esta ruta como health check.
   let players = 0;
   let spectators = 0;
@@ -101,6 +197,7 @@ function roomState(room) {
       if (!p) return null;
       return {
         slot,
+        name: p.name,
         online: !!p.ws,
         score: p.score,
         balls: p.balls,
@@ -182,12 +279,17 @@ function attachSpectator(room, ws) {
   broadcastState(room);
 }
 
-function joinRoom(room, pid, ws) {
+function joinRoom(room, user, ws) {
+  const pid = user.id;
   const existing = room.players.find((p) => p.pid === pid);
-  if (existing) return attachPlayer(room, existing, ws); // vuelve un jugador (reconexión)
+  if (existing) {
+    existing.name = user.name;
+    return attachPlayer(room, existing, ws); // vuelve un jugador (reconexión)
+  }
   if (room.ended || room.players.length >= 2) return attachSpectator(room, ws);
   const player = {
     pid,
+    name: user.name,
     slot: room.players.length === 0 ? 1 : 2,
     ws: null,
     score: 0,
@@ -254,6 +356,39 @@ function finish(room, winner, reason) {
   m.result = { winner, reason };
   for (const p of room.players) p.rematch = false;
   log(room, `ronda ${m.round}: ${winner ? `gana J${winner}` : 'empate'} (${reason})`);
+  recordStats(room, m.round, m.result);
+}
+
+// Guarda el resultado en el perfil de cada jugador. Cuando termina, añadimos al resultado si
+// alguien ha batido su récord o lleva racha, y lo volvemos a mandar.
+async function recordStats(room, round, result) {
+  if (room.players.length < 2) return;
+  const records = {};
+  await Promise.all(
+    room.players.map(async (p) => {
+      const outcome = result.winner === 0 ? 'draw' : result.winner === p.slot ? 'win' : 'loss';
+      try {
+        const r = await store.recordResult(p.pid, outcome, p.score);
+        if (r) records[p.slot] = { newBest: r.newBest, streak: r.user.stats.streak };
+      } catch (e) {
+        console.error(`[${room.code}] no se pudieron guardar las estadísticas:`, e.message);
+      }
+    }),
+  );
+  if (room.match.round !== round || room.match.result !== result) return; // ya empezó otra ronda
+  result.records = records;
+  broadcastState(room);
+}
+
+// Alguien ha cambiado su nombre en el perfil: lo actualizamos en las salas donde esté.
+function renamePlayer(pid, name) {
+  for (const room of rooms.values()) {
+    const p = room.players.find((x) => x.pid === pid);
+    if (p) {
+      p.name = name;
+      broadcastState(room);
+    }
+  }
 }
 
 const byScore = (a, b) => (a.score === b.score ? 0 : a.score > b.score ? a.slot : b.slot);
@@ -290,33 +425,36 @@ function startRematch(room) {
   startCountdown(room);
 }
 
-function handleQuick(ws, pid) {
+function handleQuick(ws, user) {
   const w = quickWaiting;
-  if (w && w.ws.readyState === w.ws.OPEN && w.pid !== pid) {
+  if (w && w.ws.readyState === w.ws.OPEN && w.user.id !== user.id) {
     quickWaiting = null;
     const room = createRoom();
-    joinRoom(room, w.pid, w.ws);
-    joinRoom(room, pid, ws);
+    joinRoom(room, w.user, w.ws);
+    joinRoom(room, user, ws);
     return;
   }
-  quickWaiting = { ws, pid };
+  quickWaiting = { ws, user };
   ws.ctx = { queued: true };
   send(ws, { k: 'queued' });
 }
 
-wss.on('connection', (ws, req) => {
-  const params = new URL(req.url, 'http://x').searchParams;
-  const pid = (params.get('pid') || '').slice(0, 64);
-  if (!pid) {
-    send(ws, { k: 'error', code: 'bad-request' });
-    return ws.close(4002, 'pid requerido');
+// Quién es: buscamos su perfil por el token. Mientras tanto la conexión no tiene ctx y sus
+// mensajes se ignoran (el cliente no manda nada hasta recibir "welcome").
+async function enter(ws, params) {
+  let user = null;
+  try {
+    user = await store.byToken((params.get('token') || '').slice(0, 128));
+  } catch (e) {
+    console.error('auth:', e.message);
   }
-
-  ws.isAlive = true;
-  ws.on('pong', () => (ws.isAlive = true));
-
-  if (params.get('quick')) handleQuick(ws, pid);
-  else if (params.get('create')) joinRoom(createRoom(), pid, ws);
+  if (ws.readyState !== ws.OPEN) return;
+  if (!user) {
+    send(ws, { k: 'error', code: 'auth' });
+    return ws.close(4003, 'auth');
+  }
+  if (params.get('quick')) handleQuick(ws, user);
+  else if (params.get('create')) joinRoom(createRoom(), user, ws);
   else {
     const code = (params.get('sala') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const room = rooms.get(code);
@@ -324,8 +462,15 @@ wss.on('connection', (ws, req) => {
       send(ws, { k: 'error', code: 'not-found' });
       return ws.close(4004, 'not-found');
     }
-    joinRoom(room, pid, ws);
+    joinRoom(room, user, ws);
   }
+}
+
+wss.on('connection', (ws, req) => {
+  const params = new URL(req.url, 'http://x').searchParams;
+  ws.isAlive = true;
+  ws.on('pong', () => (ws.isAlive = true));
+  enter(ws, params);
 
   ws.on('message', (data) => {
     const ctx = ws.ctx;
@@ -397,4 +542,5 @@ setInterval(() => {
   }
 }, HEARTBEAT_MS);
 
+await store.init();
 server.listen(PORT, () => console.log(`pinpals server escuchando en :${PORT}`));

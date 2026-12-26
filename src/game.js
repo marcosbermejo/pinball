@@ -28,6 +28,7 @@ export class LocalTable {
     // en 'over' la mesa se congela.
     this.phase = 'waiting';
     this.onChange = () => {};
+    // Los avisos van como claves de texto (ver src/locales/): la mesa no sabe de idiomas.
     this.onMessage = () => {};
     this.onToast = () => {};
     this.onBallLost = () => {}; // se perdió una bola propia: hay que regalársela al rival
@@ -93,7 +94,7 @@ export class LocalTable {
     this.queue.shift();
     const s = ballStart();
     this.world.balls.push(new Ball(s.x, s.y, TABLE.ballRadius));
-    this.onMessage('Mantén ESPACIO para cargar el lanzador');
+    this.onMessage('msg.launch');
   }
 
   // Llega una bola regalada por el rival: cae directamente en la parte alta de la mesa,
@@ -105,7 +106,7 @@ export class LocalTable {
     ball.vx = (Math.random() * 2 - 1) * 20;
     ball.vy = -10;
     this.world.balls.push(ball);
-    this.onToast('¡El rival ha perdido una bola: bola gratis en juego!', 'gift');
+    this.onToast('toast.giftIn', 'gift');
   }
 
   drain(ball) {
@@ -113,7 +114,7 @@ export class LocalTable {
     balls.splice(balls.indexOf(ball), 1);
     if (ball.gift) {
       this.onSound('gift-lost');
-      this.onToast('Bola gratis perdida', 'lost');
+      this.onToast('toast.giftLost', 'lost');
     } else {
       // Bola propia: va al rival y, si te quedan, te sale otra.
       this.state.ballsLeft--;
@@ -169,7 +170,7 @@ export class LocalTable {
     // Si una bola vuelve a quedarse parada en el lanzador, recuérdale al jugador cómo lanzar.
     const waiting = this.world.balls.find((b) => inPlungerLane(b) && Math.abs(b.vy) < 1);
     if (waiting && !this.waitingLaunch && !st.charging && this.phase === 'playing') {
-      this.onMessage(waiting.gift ? '¡Bola gratis! Mantén ESPACIO para lanzarla' : 'Mantén ESPACIO para cargar el lanzador');
+      this.onMessage(waiting.gift ? 'msg.launchGift' : 'msg.launch');
     }
     this.waitingLaunch = !!waiting;
   }

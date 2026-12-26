@@ -3,8 +3,9 @@
 Pinball 2.5D para el navegador con modo PVP en tiempo real.
 
 - **Juego** (raíz del repo): Vite + Three.js. Cada jugador simula su mesa en su navegador.
-- **Servidor** (`server/`): Node + WebSocket. Empareja a los dos jugadores de una sala y
-  reenvía los mensajes de uno a otro. No simula nada.
+- **Servidor** (`server/`): Node + WebSocket. Empareja a los dos jugadores de una sala,
+  reenvía los mensajes de uno a otro, lleva el reloj y decide el resultado. También guarda
+  los perfiles (cuenta de invitado, nombre, idioma y estadísticas).
 
 ## Desarrollo en local
 
@@ -15,7 +16,19 @@ npm run server   # servidor en ws://localhost:8080
 npm run dev      # juego en http://localhost:5173
 ```
 
-Abre `http://localhost:5173/?sala=prueba` en dos ventanas.
+En local los perfiles se guardan en `server/data/db.json` (no se sube al repo).
+
+Para jugar contra ti mismo, abre una pestaña normal y otra con `?perfil=2`: cada una usa
+una cuenta distinta. Crea una sala en la primera y entra con el código desde la segunda.
+
+### Sonidos
+
+```bash
+npm run gen:audio              # genera los que falten en public/audio/
+npm run gen:audio -- bumper    # regenera uno concreto
+```
+
+Necesita `ELEVENLABS_API_KEY` en `.env` (copia `.env.example`).
 
 ## Despliegue
 
@@ -34,6 +47,15 @@ New → **Web Service** → este repo, con:
 
 Te dará una URL tipo `https://pinpals-server.onrender.com`.
 
+#### Base de datos (perfiles)
+
+1. New → **Postgres**, en la misma región (Frankfurt).
+2. Copia su **Internal Database URL**.
+3. En el Web Service del servidor → Environment → añade `DATABASE_URL` con esa URL.
+
+El servidor crea la tabla solo al arrancar. Sin `DATABASE_URL`, los perfiles se guardan en
+el disco del servidor y se pierden en cada despliegue.
+
 ### Juego en Vercel
 
 En el proyecto de Vercel → Settings → Environment Variables:
@@ -46,4 +68,5 @@ Después, **Redeploy**: la variable se aplica al construir la web.
 
 ## Salas
 
-Por defecto se juega en la sala `principal`. Con `?sala=nombre` se usa otra; cada sala admite dos jugadores.
+Partida rápida (emparejamiento) o sala privada con código (`?sala=CÓDIGO`). El primero es J1,
+el segundo J2 y el resto espectadores.

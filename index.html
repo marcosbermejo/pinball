@@ -9,12 +9,12 @@
     <div id="app"></div>
 
     <div class="score-panel half-left">
-      <span class="label" id="left-label">TÚ</span>
+      <span class="label" id="left-label" data-i18n="label.you">TÚ</span>
       <span class="value" id="left-score">0</span>
       <span class="balls" id="left-balls"></span>
     </div>
     <div class="score-panel half-right rival">
-      <span class="label" id="right-label">RIVAL</span>
+      <span class="label" id="right-label" data-i18n="label.rival">RIVAL</span>
       <span class="value" id="right-score">—</span>
       <span class="balls" id="right-balls"></span>
     </div>
@@ -23,9 +23,9 @@
     <div id="countdown" class="hidden"></div>
 
     <div id="room-bar" class="hidden">
-      <button id="room-code" title="Mostrar u ocultar el código de la sala">Ver código</button>
-      <button id="copy-link">Copiar enlace</button>
-      <span title="Espectadores">👁 <b id="spectators">0</b></span>
+      <button id="room-code" data-i18n-title="room.codeTitle"></button>
+      <button id="copy-link" data-i18n="room.copy"></button>
+      <span data-i18n-title="room.spectators">👁 <b id="spectators">0</b></span>
     </div>
 
     <div class="divider"></div>
@@ -35,32 +35,61 @@
     <div id="toast" class="half-left"></div>
     <div id="net" class="hidden"></div>
     <div id="modal" class="hidden"></div>
-    <button id="mute" title="Silenciar (M)">🔊</button>
+    <button id="mute" data-i18n-title="mute.title">🔊</button>
 
-    <div id="help" class="hidden">
-      <kbd>Z</kbd> / <kbd>←</kbd> flipper izq. · <kbd>/</kbd> / <kbd>→</kbd> flipper der. · <kbd>Espacio</kbd> lanzador
-    </div>
+    <div id="help" class="hidden" data-i18n-html="help"></div>
 
     <div id="lobby">
       <div class="lobby-card">
         <h1>PINPALS</h1>
-        <p class="tagline">Pinball 1 contra 1 en tiempo real</p>
+        <p class="tagline" data-i18n="lobby.tagline"></p>
 
-        <button id="btn-quick" class="primary">Partida rápida</button>
-        <div id="searching" class="hidden">
-          Buscando rival…
-          <button id="btn-cancel" class="link">Cancelar</button>
+        <div id="me" class="hidden">
+          <span data-i18n="lobby.playingAs"></span> <b id="me-name"></b>
+          <button id="btn-profile" class="link" data-i18n="lobby.profile"></button>
         </div>
 
-        <div class="sep"><span>o juega con alguien concreto</span></div>
+        <button id="btn-quick" class="primary" data-i18n="lobby.quick"></button>
+        <div id="searching" class="hidden">
+          <span data-i18n="lobby.searching"></span>
+          <button id="btn-cancel" class="link" data-i18n="lobby.cancel"></button>
+        </div>
 
-        <button id="btn-create">Crear sala privada</button>
+        <div class="sep"><span data-i18n="lobby.sep"></span></div>
+
+        <button id="btn-create" data-i18n="lobby.create"></button>
         <form id="join-form">
-          <input id="code-input" maxlength="5" placeholder="CÓDIGO" autocomplete="off" spellcheck="false" />
-          <button type="submit">Unirse</button>
+          <input
+            id="code-input"
+            maxlength="5"
+            data-i18n-placeholder="lobby.codePlaceholder"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="submit" data-i18n="lobby.join"></button>
         </form>
         <p id="lobby-error"></p>
-        <p class="hint">Si entras a una sala que ya tiene dos jugadores, la verás como espectador.</p>
+        <p class="hint" data-i18n="lobby.hint"></p>
+      </div>
+    </div>
+
+    <div id="profile" class="hidden">
+      <div class="profile-card">
+        <h2 data-i18n="profile.title"></h2>
+        <form id="profile-form">
+          <label for="profile-name" data-i18n="profile.name"></label>
+          <div class="row">
+            <input id="profile-name" maxlength="20" autocomplete="off" spellcheck="false" />
+            <button type="button" id="profile-save" class="primary" data-i18n="profile.save"></button>
+          </div>
+          <p id="profile-error"></p>
+          <label for="profile-lang" data-i18n="profile.lang"></label>
+          <select id="profile-lang"></select>
+        </form>
+        <h3 data-i18n="profile.stats"></h3>
+        <div id="profile-stats"></div>
+        <p class="hint" data-i18n="profile.guest"></p>
+        <button id="profile-close" data-i18n="profile.close"></button>
       </div>
     </div>
 
