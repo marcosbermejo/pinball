@@ -1,41 +1,89 @@
 // Render 3D (Three.js) de la mesa 2D. Mapeo: mesa (x, y) -> mundo (x, altura, -y).
+//
+// La mesa es la misma para todos y "de fábrica": madera lacada, metal, cromo, plástico y goma,
+// sin tema. Más adelante cada jugador le pondrá sus vinilos y pegatinas encima. Lo único que
+// cambia entre mesas es el color de acento (plásticos y luces) para distinguir la tuya.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { TABLE, smoothPath } from './table.js';
+import { makeMaterials, insertMaterial, loadEnvironment } from './materials.js';
 
 const to3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 const GUTTER = 230; // ancho de la columna central, en píxeles (igual que --gutter en style.css)
+const WALL_H = TABLE.wallHeight;
+
+// Medidas del mueble (unidades de mesa).
+const CAB = {
+  front: -5, // borde delantero del tablero (bajo el apron)
+  back: 101,
+  side: 3.6, // grosor de los laterales
+  top: 4.2, // altura de los laterales sobre el tablero
+};
 
 export const THEMES = {
-  blue: {
-    gradient: ['#2b1055', '#16224f', '#0b1630'],
-    halo: '255,90,200',
-    bumper: 0xff3fb4,
-    bumperGlow: 0xff1f9e,
-  },
-  red: {
-    gradient: ['#4a1030', '#3a1a1a', '#1a0b0b'],
-    halo: '255,160,40',
-    bumper: 0xffa030,
-    bumperGlow: 0xff7a00,
-  },
+  blue: { accent: 0x2f8cff, light: 0x5ab4ff },
+  red: { accent: 0xff7a1a, light: 0xffa04a },
 };
+
+// Pinta las vistas de las dos mesas, cada una en su franja, dentro del composer (para el bloom).
+class SplitPass extends Pass {
+  constructor(split) {
+    super();
+    this.split = split;
+    this.needsSwap = false;
+  }
+
+  render(renderer, writeBuffer, readBuffer) {
+    const { split } = this;
+    const pr = renderer.getPixelRatio();
+    const w = split.viewWidth();
+    renderer.setRenderTarget(readBuffer);
+    renderer.setClearColor(0x07070f, 1);
+    renderer.clear();
+    split.views.forEach((v, i) => {
+      const x = i === 0 ? 0 : split.width - w;
+      readBuffer.viewport.set(x * pr, 0, w * pr, split.height * pr);
+      readBuffer.scissor.set(x * pr, 0, w * pr, split.height * pr);
+      readBuffer.scissorTest = true;
+      renderer.setRenderTarget(readBuffer);
+      renderer.render(v.scene, v.camera);
+    });
+    readBuffer.viewport.set(0, 0, readBuffer.width, readBuffer.height);
+    readBuffer.scissor.set(0, 0, readBuffer.width, readBuffer.height);
+    readBuffer.scissorTest = false;
+  }
+}
 
 // Un único WebGLRenderer que pinta varias mesas, cada una en su franja vertical.
 export class SplitRenderer {
   constructor(container) {
-    const r = new THREE.WebGLRenderer({ antialias: true });
+    const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMappingExposure = 0.85;
-    r.setScissorTest(true);
     container.appendChild(r.domElement);
     this.renderer = r;
     this.envTexture = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+    loadEnvironment(r, (env) => {
+      this.envTexture = env;
+      for (const v of this.views) v.scene.environment = env;
+    });
     this.views = [];
+
+    this.composer = new EffectComposer(r);
+    this.composer.addPass(new SplitPass(this));
+    // Solo brillan de verdad las luces (emisivos fuertes): umbral alto.
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.3, 2.2);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -51,6 +99,8 @@ export class SplitRenderer {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.renderer.setSize(this.width, this.height);
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.setSize(this.width, this.height);
     for (const v of this.views) v.setAspect(this.viewWidth() / this.height);
   }
 
@@ -61,33 +111,43 @@ export class SplitRenderer {
   }
 
   render() {
-    const w = this.viewWidth();
-    this.views.forEach((v, i) => {
-      const x = i === 0 ? 0 : this.width - w;
-      this.renderer.setViewport(x, 0, w, this.height);
-      this.renderer.setScissor(x, 0, w, this.height);
-      this.renderer.render(v.scene, v.camera);
-    });
+    this.composer.render();
   }
 }
+
+const shadowed = (mesh, cast = true, receive = true) => {
+  mesh.traverse((m) => {
+    if (m.isMesh) {
+      m.castShadow = cast;
+      m.receiveShadow = receive;
+    }
+  });
+  return mesh;
+};
+
+// Sólido de revolución a partir de un perfil [radio, altura] (bumpers, postes, tazas).
+const lathe = (profile, mat, seg = 40) =>
+  shadowed(new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), seg), mat));
 
 export class TableView {
   constructor(split, table, theme = THEMES.blue) {
     this.table = table;
     this.theme = theme;
     this.renderer = split.renderer;
+    this.mat = makeMaterials(theme.accent);
     const { world } = table;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07070f);
+    scene.background = new THREE.Color(0x0a0a10);
     scene.environment = split.envTexture;
     scene.environmentIntensity = 0.6;
     this.scene = scene;
 
-    this.camera = new THREE.PerspectiveCamera(42, 1, 1, 500);
+    this.camera = new THREE.PerspectiveCamera(34, 1, 1, 600);
 
     this.addLights();
-    this.addPlayfield();
+    this.addCabinet();
+    this.addApron();
     this.addWalls(world.segments);
     this.addSlingshots(table.slingshots);
     this.addBumpers(world.bumpers);
@@ -102,225 +162,324 @@ export class TableView {
     this.addBall();
   }
 
+  // ---------- Luz ----------
   addLights() {
-    this.scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x20102a, 0.7));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-    sun.position.set(-25, 90, 10);
-    sun.target.position.set(0, 0, -50);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const sc = sun.shadow.camera;
-    sc.left = -45;
-    sc.right = 45;
+    // Luz principal: los fluorescentes de la cabina, cálidos, casi cenitales.
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.1);
+    key.position.set(-8, 130, 12); // desde delante y arriba: su reflejo en el barniz no va hacia la cámara
+    key.target.position.set(0, 0, -45);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    const sc = key.shadow.camera;
+    sc.left = -40;
+    sc.right = 40;
     sc.top = 70;
     sc.bottom = -70;
-    sc.near = 10;
-    sc.far = 220;
-    sun.shadow.bias = -0.0005;
-    this.scene.add(sun, sun.target);
+    sc.near = 20;
+    sc.far = 260;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.02;
+    key.shadow.radius = 4;
+    this.scene.add(key, key.target);
+    // Relleno frío desde un lado, sin sombras.
+    const fill = new THREE.DirectionalLight(0xcfe0ff, 0.3);
+    fill.position.set(70, 50, -45);
+    this.scene.add(fill);
   }
 
-  addPlayfield() {
-    const W = 512;
-    const H = 1024;
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const g = canvas.getContext('2d');
-    const px = (x) => ((x - TABLE.minX) / (TABLE.maxX - TABLE.minX)) * W;
-    const py = (y) => (1 - y / TABLE.maxY) * H;
+  // ---------- Mueble y tablero ----------
+  addCabinet() {
+    const m = this.mat;
+    const len = CAB.back - CAB.front;
+    const midY = (CAB.back + CAB.front) / 2;
 
-    const grad = g.createLinearGradient(0, 0, 0, H);
-    const [c0, c1, c2] = this.theme.gradient;
-    grad.addColorStop(0, c0);
-    grad.addColorStop(0.55, c1);
-    grad.addColorStop(1, c2);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, W, H);
-
-    // Rejilla sutil
-    g.strokeStyle = 'rgba(120,160,255,0.08)';
-    g.lineWidth = 2;
-    for (let x = -25; x <= 25; x += 5) {
-      g.beginPath();
-      g.moveTo(px(x), 0);
-      g.lineTo(px(x), H);
-      g.stroke();
-    }
-    for (let y = 0; y <= 100; y += 5) {
-      g.beginPath();
-      g.moveTo(0, py(y));
-      g.lineTo(W, py(y));
-      g.stroke();
-    }
-
-    // Halos bajo los bumpers
-    for (const b of this.table.world.bumpers) {
-      const rg = g.createRadialGradient(px(b.x), py(b.y), 0, px(b.x), py(b.y), px(b.radius * 2.6) - px(0));
-      rg.addColorStop(0, `rgba(${this.theme.halo},0.55)`);
-      rg.addColorStop(1, `rgba(${this.theme.halo},0)`);
-      g.fillStyle = rg;
-      g.fillRect(0, 0, W, H);
-    }
-
-    // Flecha hacia la boca de la pasarela
-    g.fillStyle = 'rgba(255,210,80,0.35)';
-    for (let i = 0; i < 2; i++) {
-      const y = 38 + i * 3.2;
-      g.beginPath();
-      g.moveTo(px(13), py(y + 2.2));
-      g.lineTo(px(11.2), py(y));
-      g.lineTo(px(14.8), py(y));
-      g.closePath();
-      g.fill();
-    }
-
-    // Pasillo del lanzador
-    g.fillStyle = 'rgba(0,0,0,0.35)';
-    g.fillRect(px(21), py(70), px(25) - px(21), py(0) - py(70));
-
-    g.font = `bold ${Math.round(W / 9)}px system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.fillStyle = 'rgba(120,220,255,0.18)';
-    g.fillText('PINPALS', px(-2), py(42));
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-
-    const geo = new THREE.PlaneGeometry(50, 100);
-    geo.translate(0, 50, 0);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.05 });
-    const floor = new THREE.Mesh(geo, mat);
+    // Tablero: contrachapado lacado.
+    const floorGeo = new THREE.PlaneGeometry(50, len);
+    floorGeo.rotateX(-Math.PI / 2);
+    const floorMat = m.playfield.clone();
+    floorMat.aoMap = this.contactShadows(CAB.front, CAB.back);
+    floorMat.aoMapIntensity = 1;
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.position.copy(to3(0, midY));
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // Mueble: base y laterales
-    const wood = new THREE.MeshStandardMaterial({ color: 0x1a0d22, roughness: 0.6, metalness: 0.2 });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(58, 4, 110), wood);
-    base.position.set(0, -2.05, -50);
-    base.receiveShadow = true;
-    this.scene.add(base);
-
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xb8c4d6, roughness: 0.2, metalness: 1 });
-    for (const x of [-27.5, 27.5]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 110), railMat);
-      rail.position.set(x, 1, -50);
-      rail.castShadow = true;
-      rail.receiveShadow = true;
+    // Laterales de madera con su raíl de acero encima.
+    for (const sx of [-1, 1]) {
+      const x = sx * (25 + CAB.side / 2);
+      const side = shadowed(new THREE.Mesh(new THREE.BoxGeometry(CAB.side, CAB.top + 8, len + 6), m.cabinetSide));
+      side.position.set(x, (CAB.top - 8) / 2, -midY);
+      this.scene.add(side);
+      const rail = shadowed(new THREE.Mesh(new THREE.BoxGeometry(CAB.side + 0.6, 0.5, len + 6.4), m.railSteel));
+      rail.position.set(x, CAB.top + 0.25, -midY);
       this.scene.add(rail);
+      // Canto redondeado del raíl, hacia dentro.
+      const lip = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, len + 6.4, 12), m.railSteel));
+      lip.rotation.x = Math.PI / 2;
+      lip.position.set(sx * 25.15, CAB.top + 0.2, -midY);
+      this.scene.add(lip);
     }
-    const front = new THREE.Mesh(new THREE.BoxGeometry(58, 4, 3), railMat);
-    front.position.set(0, 1, 3.5);
+    // Fondo y frente.
+    const back = shadowed(new THREE.Mesh(new THREE.BoxGeometry(50 + CAB.side * 2, CAB.top + 8, 3), m.cabinet));
+    back.position.copy(to3(0, CAB.back + 1.5, (CAB.top - 8) / 2));
+    this.scene.add(back);
+    const front = shadowed(new THREE.Mesh(new THREE.BoxGeometry(50 + CAB.side * 2, CAB.top + 8, 3), m.cabinet));
+    front.position.copy(to3(0, CAB.front - 1.5, (CAB.top - 8) / 2));
     this.scene.add(front);
+    // Lockdown bar: la barra metálica negra de delante, donde apoyas las manos.
+    const bar = shadowed(new THREE.Mesh(new THREE.BoxGeometry(50 + CAB.side * 2 + 0.8, 1.2, 4.2), m.darkMetal));
+    bar.position.copy(to3(0, CAB.front - 1.6, CAB.top + 0.6));
+    this.scene.add(bar);
   }
 
-  addWalls(segments) {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xd9e2f2, roughness: 0.25, metalness: 0.85 });
-    for (const s of segments) {
+  // Sombras de contacto: oscurecemos el tablero junto a guías, postes, bumpers y piezas. Las
+  // sombras de la luz no bastan: en la realidad la luz rebota y el pie de cada pieza queda en penumbra.
+  contactShadows(y0, y1) {
+    const W = 512;
+    const H = Math.round((W * (y1 - y0)) / 50);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, W, H);
+    const px = (x) => ((x + 25) / 50) * W;
+    const py = (y) => ((y1 - y) / (y1 - y0)) * H;
+    const k = W / 50;
+    g.filter = `blur(${Math.round(k * 0.9)}px)`;
+    g.strokeStyle = 'rgba(0,0,0,0.55)';
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.lineCap = 'round';
+    const { world, ramp, saucer, slingshots } = this.table;
+    for (const s of world.segments) {
       if (!s.visible) continue;
+      g.lineWidth = (s.radius * 2 + 0.6) * k;
+      g.beginPath();
+      g.moveTo(px(s.ax), py(s.ay));
+      g.lineTo(px(s.bx), py(s.by));
+      g.stroke();
+    }
+    for (const b of world.bumpers) {
+      g.beginPath();
+      g.arc(px(b.x), py(b.y), (b.radius * 1.45) * k, 0, Math.PI * 2);
+      g.fill();
+    }
+    for (const { points } of slingshots) {
+      g.beginPath();
+      points.forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))));
+      g.closePath();
+      g.fill();
+    }
+    // Bajo la pasarela, una penumbra suave.
+    g.filter = `blur(${Math.round(k * 2.5)}px)`;
+    g.strokeStyle = 'rgba(0,0,0,0.25)';
+    g.lineWidth = 4 * k;
+    g.beginPath();
+    smoothPath(ramp.path).forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))));
+    g.stroke();
+    g.fillStyle = 'rgba(0,0,0,0.5)';
+    g.beginPath();
+    g.arc(px(saucer.x), py(saucer.y), (saucer.r + 1) * k, 0, Math.PI * 2);
+    g.fill();
+    // Borde del mueble.
+    g.filter = `blur(${Math.round(k * 1.5)}px)`;
+    g.strokeStyle = 'rgba(0,0,0,0.6)';
+    g.lineWidth = 2 * k;
+    g.strokeRect(0, 0, W, H);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.NoColorSpace;
+    return tex;
+  }
+
+  // Apron: la pieza de metal pintado de abajo, que tapa el desagüe y los huecos bajo las guías.
+  addApron() {
+    const m = this.mat;
+    const shape = new THREE.Shape();
+    const pts = [
+      [-25, CAB.front],
+      [TABLE.laneX - 0.3, CAB.front],
+      [TABLE.laneX - 0.3, 15.8],
+      [8.2, 6.1],
+      [8.2, 0.9],
+      [-12.2, 0.9],
+      [-12.2, 6.1],
+      [-25, 16.2],
+    ];
+    shape.moveTo(pts[0][0], pts[0][1]);
+    for (const [x, y] of pts.slice(1)) shape.lineTo(x, y);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 1.3, bevelEnabled: true, bevelSize: 0.25, bevelThickness: 0.25, bevelSegments: 3 });
+    geo.rotateX(-Math.PI / 2);
+    const apronMat = new THREE.MeshPhysicalMaterial({ color: 0x3b4150, metalness: 0.5, roughness: 0.45, clearcoat: 0.4 });
+    const apron = shadowed(new THREE.Mesh(geo, apronMat));
+    this.scene.add(apron);
+    // Las dos tarjetas de instrucciones (de momento en blanco: aquí irán las del jugador).
+    for (const x of [-18.5, 14.5]) {
+      const card = new THREE.Mesh(
+        new THREE.PlaneGeometry(9, 3.4),
+        new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.8 }),
+      );
+      card.rotation.x = -Math.PI / 2;
+      card.position.copy(to3(x, -2.1, 1.6));
+      this.scene.add(card);
+    }
+  }
+
+  // ---------- Paredes, guías y postes ----------
+  addWalls(segments) {
+    const m = this.mat;
+    for (const s of segments) {
+      if (!s.visible || s.id === 'drop' || s.id === 'post') continue;
       const dx = s.bx - s.ax;
       const dy = s.by - s.ay;
       const len = Math.hypot(dx, dy);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len + s.radius * 2, TABLE.wallHeight, s.radius * 2), mat);
-      mesh.position.copy(to3((s.ax + s.bx) / 2, (s.ay + s.by) / 2, TABLE.wallHeight / 2));
-      mesh.rotation.y = Math.atan2(dy, dx);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      this.scene.add(mesh);
+      // Guía de acero: chapa fina con el canto superior redondeado.
+      const g = new THREE.Group();
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, WALL_H, 0.45), m.steel);
+      plate.position.y = WALL_H / 2;
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, len + 0.2, 8), m.steel);
+      top.rotation.z = Math.PI / 2;
+      top.position.y = WALL_H;
+      g.add(plate, top);
+      g.position.copy(to3((s.ax + s.bx) / 2, (s.ay + s.by) / 2));
+      g.rotation.y = Math.atan2(dy, dx);
+      this.scene.add(shadowed(g));
+    }
+    // Postes de los carriles superiores: cromados, con anillo de goma abajo.
+    for (const s of segments.filter((x) => x.id === 'post')) {
+      const g = new THREE.Group();
+      const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, WALL_H * 0.85, len), m.railSteel);
+      blade.position.y = (WALL_H * 0.85) / 2;
+      g.add(blade);
+      g.position.copy(to3((s.ax + s.bx) / 2, (s.ay + s.by) / 2));
+      this.scene.add(shadowed(g));
+      // Poste con goma en la punta de abajo (donde rebota la bola).
+      this.addPost(s.ax, Math.min(s.ay, s.by), 0.5);
     }
   }
 
-  // Extruye un polígono en coordenadas de mesa hacia arriba.
-  extrude(points, height, material) {
-    const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
-    geo.rotateX(-Math.PI / 2); // (x, y, z) -> (x, z, -y)
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    return mesh;
+  // Poste metálico con su anillo de goma.
+  addPost(x, y, r = 0.55, rubber = this.mat.rubber) {
+    const g = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.6, WALL_H + 0.4, 16), this.mat.chrome);
+    post.position.y = (WALL_H + 0.4) / 2;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.8, r * 0.35, 10, 24), rubber);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 1.1;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 0.6, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), this.mat.chrome);
+    cap.position.y = WALL_H + 0.4;
+    g.add(post, ring, cap);
+    g.position.copy(to3(x, y));
+    this.scene.add(shadowed(g));
+    return g;
   }
 
+  // Slingshots: tres postes, una goma blanca tensada alrededor y la tapa de plástico encima.
   addSlingshots(slings) {
+    const m = this.mat;
     this.slingMeshes = slings.map(({ segment, points }) => {
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0x2fd6ff,
-        emissive: 0x00a8ff,
-        emissiveIntensity: 0.25,
-        roughness: 0.3,
+      for (const [x, y] of points) this.addPost(x, y, 0.7, m.rubber);
+      // Goma: tubo que rodea el triángulo por fuera de los postes.
+      const cx = points.reduce((a, p) => a + p[0], 0) / 3;
+      const cy = points.reduce((a, p) => a + p[1], 0) / 3;
+      const outline = points.map(([x, y]) => {
+        const k = 0.6 / Math.hypot(x - cx, y - cy);
+        return to3(x + (x - cx) * k, y + (y - cy) * k, 1.1);
       });
-      const mesh = this.extrude(points, TABLE.wallHeight, mat);
-      this.scene.add(mesh);
-      return { segment, mat };
+      const band = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline, true, 'catmullrom', 0.05), 60, 0.32, 8, true),
+        m.whiteRubber.clone(),
+      );
+      this.scene.add(shadowed(band));
+      // Tapa de plástico translúcido del color del jugador, con una luz dentro.
+      const shrink = points.map(([x, y]) => [cx + (x - cx) * 0.92, cy + (y - cy) * 0.92]);
+      const shape = new THREE.Shape(shrink.map(([x, y]) => new THREE.Vector2(x, y)));
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.25, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.1 });
+      geo.rotateX(-Math.PI / 2);
+      const capMat = m.accentPlastic.clone();
+      const cover = new THREE.Mesh(geo, capMat);
+      cover.position.y = WALL_H + 0.45;
+      cover.castShadow = true;
+      this.scene.add(cover);
+      return { segment, mat: capMat, band };
     });
   }
 
+  // Pop bumper: base negra, faldón blanco, cuerpo de plástico iluminado, anillo cromado que
+  // baja al golpear, y tapa blanca con el centro del color del jugador (ahí irán pegatinas).
   addBumpers(bumpers) {
+    const m = this.mat;
     this.bumperMeshes = bumpers.map((b) => {
+      const R = b.radius;
       const group = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(b.radius, b.radius * 1.05, 2, 32),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.3 }),
-      );
-      body.position.y = 1;
-      const capMat = new THREE.MeshStandardMaterial({
-        color: this.theme.bumper,
-        emissive: this.theme.bumperGlow,
-        emissiveIntensity: 0.4,
-        roughness: 0.25,
+      // Base negra y faldón (la pieza blanca en forma de estrella que patea la bola).
+      const base = lathe([[0, 0], [R * 1.05, 0], [R * 1.05, 0.3], [R * 0.9, 0.36], [0, 0.36]], m.blackPlastic);
+      const skirt = lathe([[R * 1.32, 0.42], [R * 1.34, 0.5], [R * 1.0, 0.68], [R * 0.92, 0.62], [R * 0.92, 0.42]], m.whitePlastic);
+      // Cuerpo: plástico de color translúcido, con la luz dentro.
+      const bodyMat = m.accentPlastic.clone();
+      bodyMat.opacity = 0.92;
+      const body = lathe([[R * 0.7, 0.62], [R * 0.74, 1.2], [R * 0.78, 2.0], [R * 0.8, 2.2], [0, 2.2]], bodyMat);
+      // Anillo cromado: es el que baja de golpe cuando la bola toca el bumper.
+      const ring = lathe([[R * 0.82, 0], [R * 1.0, 0], [R * 1.02, 0.12], [R * 1.0, 0.24], [R * 0.82, 0.24]], m.chrome);
+      ring.position.y = 1.3;
+      // Tapa: plástico blanco translúcido, con el centro del color del jugador (sitio para pegatinas).
+      const capMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.18,
+        transmission: 0.35,
+        thickness: 0.5,
+        clearcoat: 1,
+        emissive: 0xfff4dd,
+        emissiveIntensity: 0,
       });
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(b.radius * 1.15, b.radius * 1.15, 0.8, 32), capMat);
-      cap.position.y = 2.4;
-      const skirt = new THREE.Mesh(
-        new THREE.TorusGeometry(b.radius * 1.05, 0.25, 12, 32),
-        new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffa800, emissiveIntensity: 0.3 }),
-      );
-      skirt.rotation.x = Math.PI / 2;
-      skirt.position.y = 0.4;
-      for (const m of [body, cap, skirt]) {
-        m.castShadow = true;
-        m.receiveShadow = true;
-        group.add(m);
-      }
+      const cap = lathe([[R * 0.86, 2.2], [R * 0.92, 2.32], [R * 0.9, 2.62], [R * 0.72, 2.78], [0, 2.8]], capMat);
+      const topMat = new THREE.MeshPhysicalMaterial({ color: this.theme.accent, roughness: 0.2, clearcoat: 1, emissive: this.theme.light, emissiveIntensity: 0.1 });
+      const top = new THREE.Mesh(new THREE.CircleGeometry(R * 0.55, 32), topMat);
+      top.rotation.x = -Math.PI / 2;
+      top.position.y = 2.81;
+      const screw = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), m.chrome);
+      screw.scale.y = 0.5;
+      screw.position.y = 2.82;
+      group.add(base, skirt, body, ring, cap, top, screw);
       group.position.copy(to3(b.x, b.y));
       this.scene.add(group);
-      return { bumper: b, capMat, cap };
+      return { bumper: b, ring, bodyMat, topMat, capMat };
     });
   }
 
+  // Flippers: plástico blanco biselado, goma roja alrededor y eje cromado.
   addFlippers(flippers) {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.1 });
-    const rubber = new THREE.MeshStandardMaterial({ color: 0xff3048, roughness: 0.6 });
+    const m = this.mat;
     this.flipperMeshes = flippers.map((f) => {
-      const pts = [];
-      const n = 12;
-      for (let i = 0; i <= n; i++) {
-        const a = Math.PI / 2 + (Math.PI * i) / n;
-        pts.push([Math.cos(a) * f.baseRadius, Math.sin(a) * f.baseRadius]);
-      }
-      for (let i = 0; i <= n; i++) {
-        const a = -Math.PI / 2 + (Math.PI * i) / n;
-        pts.push([f.length + Math.cos(a) * f.tipRadius, Math.sin(a) * f.tipRadius]);
-      }
+      const outline = (grow) => {
+        const pts = [];
+        const n = 14;
+        for (let i = 0; i <= n; i++) {
+          const a = Math.PI / 2 + (Math.PI * i) / n;
+          pts.push(new THREE.Vector2(Math.cos(a) * (f.baseRadius + grow), Math.sin(a) * (f.baseRadius + grow)));
+        }
+        for (let i = 0; i <= n; i++) {
+          const a = -Math.PI / 2 + (Math.PI * i) / n;
+          pts.push(new THREE.Vector2(f.length + Math.cos(a) * (f.tipRadius + grow), Math.sin(a) * (f.tipRadius + grow)));
+        }
+        return new THREE.Shape(pts);
+      };
+      const extrude = (shape, depth, bevel) => {
+        const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 16 });
+        geo.rotateX(-Math.PI / 2);
+        return geo;
+      };
       const group = new THREE.Group();
-      const body = this.extrude(pts, 1.8, mat);
-      body.position.y = 0.05;
-      const band = this.extrude(
-        pts.map(([x, y]) => [x * 1.0, y * 1.08]),
-        0.5,
-        rubber,
-      );
-      band.position.y = 0.7;
-      const pin = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 0.45, 2.1, 16),
-        new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 1, roughness: 0.2 }),
-      );
-      pin.position.y = 1.05;
-      group.add(body, band, pin);
+      const body = new THREE.Mesh(extrude(outline(-0.25), 1.3, 0.22), m.whitePlastic);
+      body.position.y = 0.32;
+      const rubber = new THREE.Mesh(extrude(outline(0.02), 0.55, 0.12), m.redRubber);
+      rubber.position.y = 0.6;
+      const pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 20), m.chrome);
+      pivot.position.y = 1.95;
+      group.add(body, rubber, pivot);
       group.position.copy(to3(f.px, f.py));
-      this.scene.add(group);
+      this.scene.add(shadowed(group));
       return { flipper: f, group };
     });
   }
@@ -330,48 +489,94 @@ export class TableView {
     if (!seg) return;
     const len = Math.hypot(seg.bx - seg.ax, seg.by - seg.ay);
     const hinge = new THREE.Group();
-    hinge.position.copy(to3((seg.ax + seg.bx) / 2, (seg.ay + seg.by) / 2, TABLE.wallHeight));
+    hinge.position.copy(to3((seg.ax + seg.bx) / 2, (seg.ay + seg.by) / 2, WALL_H));
     hinge.rotation.order = 'YXZ';
     hinge.rotation.y = Math.atan2(seg.by - seg.ay, seg.bx - seg.ax);
-    const plate = new THREE.Mesh(
-      new THREE.BoxGeometry(len, TABLE.wallHeight - 0.3, 0.15),
-      new THREE.MeshStandardMaterial({ color: 0xd9e2f2, metalness: 0.9, roughness: 0.2 }),
-    );
-    plate.position.y = -(TABLE.wallHeight - 0.3) / 2;
-    plate.castShadow = true;
-    const rod = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.18, len + 0.6, 10),
-      new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 1, roughness: 0.25 }),
-    );
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(len, WALL_H - 0.3, 0.12), this.mat.steel);
+    plate.position.y = -(WALL_H - 0.3) / 2;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, len + 0.6, 10), this.mat.chrome);
     rod.rotation.z = Math.PI / 2;
     hinge.add(plate, rod);
-    this.scene.add(hinge);
+    this.scene.add(shadowed(hinge));
     this.gate = { seg, hinge, swing: 0 };
   }
 
-  // Carriles superiores: una luz en el suelo de cada carril.
+  // Lanzador: varilla cromada con muelle en el pasillo, y el pomo fuera, delante del mueble.
+  addPlunger() {
+    const m = this.mat;
+    const g = new THREE.Group();
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.8, 20), m.rubber);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.z = 0.4;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 14, 12), m.chrome);
+    rod.rotation.x = Math.PI / 2;
+    rod.position.z = 7.5;
+    const helix = [];
+    for (let i = 0; i <= 120; i++) {
+      const a = i * 0.55;
+      helix.push(new THREE.Vector3(Math.cos(a) * 0.62, Math.sin(a) * 0.62, 1 + i * 0.035));
+    }
+    const spring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix), 300, 0.07, 6), m.chrome);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(1.3, 20, 14), new THREE.MeshPhysicalMaterial({ color: 0xb01020, roughness: 0.25, clearcoat: 1 }));
+    knob.scale.z = 1.3;
+    knob.position.z = 15;
+    g.add(tip, rod, spring, knob);
+    g.position.y = 1.1;
+    this.scene.add(shadowed(g));
+    this.plunger = g;
+    this.plungerSpring = spring;
+  }
+
+  // ---------- Elementos de juego ----------
+  // Insert redondo (lucecita empotrada) con su aro negro alrededor.
+  addInsert(x, y, r, mat) {
+    const bezel = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.28, 32), new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.5 }));
+    bezel.rotation.x = -Math.PI / 2;
+    bezel.position.copy(to3(x, y, 0.025));
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(r, 32), mat);
+    lens.rotation.x = -Math.PI / 2;
+    lens.position.copy(to3(x, y, 0.03));
+    lens.receiveShadow = true;
+    this.scene.add(bezel, lens);
+    return lens;
+  }
+
+  // Carriles superiores: un insert ámbar delante de cada carril y el interruptor de alambre.
   addLanes(lanes) {
     this.laneLights = lanes.map((l) => {
-      const mat = new THREE.MeshStandardMaterial({ color: 0x223344, emissive: 0x39d0ff, emissiveIntensity: 0 });
-      const mesh = new THREE.Mesh(new THREE.CircleGeometry(1.1, 24), mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.copy(to3(l.x, l.y - 0.5, 0.03));
-      this.scene.add(mesh);
-      return { mat, glow: 0 };
+      const mat = insertMaterial(0xffb020);
+      this.addInsert(l.x, l.y - 3.2, 0.9, mat);
+      // Interruptor de rodadura: un alambre en forma de U que asoma del tablero.
+      const wire = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.08, 6, 20, Math.PI), this.mat.chrome);
+      wire.rotation.y = Math.PI / 2;
+      wire.position.copy(to3(l.x, l.y + 0.8, 0));
+      this.scene.add(wire);
+      return { mat };
     });
   }
 
-  // Dianas abatibles: placas que se hunden en la mesa al darles.
+  // Dianas abatibles: placas de plástico que salen de una ranura de metal y se hunden al darles.
   addDrops(drops) {
+    const m = this.mat;
+    const ys = drops.flatMap((d) => [d.ay, d.by]);
+    const x = drops[0].ax;
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, Math.max(...ys) - Math.min(...ys) + 1.6), m.darkMetal);
+    slot.position.copy(to3(x, (Math.max(...ys) + Math.min(...ys)) / 2, 0.06));
+    this.scene.add(shadowed(slot, false));
     this.dropMeshes = drops.map((d) => {
       const len = Math.hypot(d.bx - d.ax, d.by - d.ay);
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffd23f,
-        emissive: 0xff9a00,
-        emissiveIntensity: 0.35,
-        roughness: 0.35,
-      });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(d.radius * 2, 2.2, len + 0.2), mat);
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f5f2ea';
+      g.fillRect(0, 0, 64, 64);
+      g.fillStyle = `#${new THREE.Color(this.theme.accent).getHexString()}`;
+      g.fillRect(0, 22, 64, 20);
+      const face = new THREE.CanvasTexture(c);
+      face.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshPhysicalMaterial({ map: face, roughness: 0.3, clearcoat: 0.8, emissive: 0xffffff, emissiveMap: face, emissiveIntensity: 0 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(d.radius * 1.6, 2.2, len), mat);
       mesh.castShadow = true;
       mesh.position.copy(to3((d.ax + d.bx) / 2, (d.ay + d.by) / 2, 1.1));
       this.scene.add(mesh);
@@ -379,177 +584,144 @@ export class TableView {
     });
   }
 
-  // Pasarela: una cinta de plástico translúcido con dos raíles metálicos que sube por encima
-  // de la mesa. Usa los mismos puntos que la física.
+  // Pasarela de plástico transparente: suelo, paredes y labio superior, sobre patas cromadas.
+  // Usa los mismos puntos que la física.
   addRamp(ramp) {
+    const m = this.mat;
     const pts = smoothPath(ramp.path);
     const half = 1.75;
-    const left = [];
-    const right = [];
-    const positions = [];
+    const wallH = 1.5;
+    const L = [];
+    const R = [];
     for (let i = 0; i < pts.length; i++) {
       const [x, y, z] = pts[i];
-      const [nx0, ny0] = pts[Math.min(pts.length - 1, i + 1)];
-      const [px0, py0] = pts[Math.max(0, i - 1)];
-      let tx = nx0 - px0;
-      let ty = ny0 - py0;
+      const [nx, ny] = pts[Math.min(pts.length - 1, i + 1)];
+      const [px, py] = pts[Math.max(0, i - 1)];
+      let tx = nx - px;
+      let ty = ny - py;
       const len = Math.hypot(tx, ty) || 1;
       tx /= len;
       ty /= len;
-      const h = z + 0.05;
-      left.push(to3(x - ty * half, y + tx * half, h));
-      right.push(to3(x + ty * half, y - tx * half, h));
+      L.push([x - ty * half, y + tx * half, z]);
+      R.push([x + ty * half, y - tx * half, z]);
     }
-    for (let i = 0; i < pts.length - 1; i++) {
-      const [a, b, c, d] = [left[i], right[i], left[i + 1], right[i + 1]];
-      positions.push(...a.toArray(), ...b.toArray(), ...c.toArray(), ...b.toArray(), ...d.toArray(), ...c.toArray());
+    // Una tira de triángulos entre dos listas de puntos.
+    const strip = (a, b) => {
+      const pos = [];
+      for (let i = 0; i < a.length - 1; i++) {
+        const q = [a[i], b[i], a[i + 1], b[i + 1]].map((p) => p.toArray());
+        pos.push(...q[0], ...q[1], ...q[2], ...q[1], ...q[3], ...q[2]);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.computeVertexNormals();
+      return geo;
+    };
+    const at = (list, dh) => list.map(([x, y, z]) => to3(x, y, z + dh));
+    const floor = new THREE.Mesh(strip(at(L, 0.05), at(R, 0.05)), m.clearPlastic);
+    const wallL = new THREE.Mesh(strip(at(L, 0.05), at(L, wallH)), m.clearPlastic);
+    const wallR = new THREE.Mesh(strip(at(R, 0.05), at(R, wallH)), m.clearPlastic);
+    for (const mesh of [floor, wallL, wallR]) {
+      mesh.renderOrder = 2;
+      this.scene.add(mesh);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.computeVertexNormals();
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x8fe9ff,
-      emissive: 0x1a8fd0,
-      emissiveIntensity: 0.25,
-      transparent: true,
-      opacity: 0.45,
-      roughness: 0.15,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const floor = new THREE.Mesh(geo, floorMat);
-    floor.renderOrder = 2;
-    this.scene.add(floor);
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xe6edf7, metalness: 1, roughness: 0.2 });
-    for (const side of [left, right]) {
-      const curve = new THREE.CatmullRomCurve3(side.map((v) => v.clone().setY(v.y + 1)));
-      const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 2, 0.2, 8), railMat);
-      rail.castShadow = true;
-      this.scene.add(rail);
+    // Canto superior de las paredes: tubo fino de plástico (se lee mejor el borde).
+    const edgeMat = new THREE.MeshPhysicalMaterial({ color: 0xdff2ff, roughness: 0.1, transparent: true, opacity: 0.55 });
+    for (const side of [L, R]) {
+      const curve = new THREE.CatmullRomCurve3(at(side, wallH));
+      this.scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 2, 0.12, 6), edgeMat));
     }
-    // Patas que sujetan la pasarela.
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x9aa6b8, metalness: 0.8, roughness: 0.3 });
-    for (let i = 12; i < pts.length - 8; i += 14) {
+    // Patas cromadas.
+    for (let i = 14; i < pts.length - 8; i += 16) {
       const [x, y, z] = pts[i];
-      if (z < 1.5) continue;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, z, 8), legMat);
-      leg.position.copy(to3(x, y, z / 2));
-      leg.castShadow = true;
-      this.scene.add(leg);
+      if (z < 2) continue;
+      for (const side of [L, R]) {
+        const [sx, sy] = side[i];
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, z, 8), m.chrome);
+        leg.position.copy(to3(sx, sy, z / 2));
+        this.scene.add(shadowed(leg));
+      }
+      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, half * 2, 6), m.chrome);
+      brace.position.copy(to3(x, y, z - 0.15));
+      brace.rotation.y = Math.atan2(R[i][1] - L[i][1], R[i][0] - L[i][0]);
+      brace.rotation.z = Math.PI / 2;
+      this.scene.add(brace);
     }
-    // Flecha de jackpot delante de la boca (se enciende al tumbar las tres dianas).
-    const shape = new THREE.Shape([new THREE.Vector2(-1.8, 0), new THREE.Vector2(1.8, 0), new THREE.Vector2(0, 2.6)]);
-    const arrowMat = new THREE.MeshStandardMaterial({ color: 0x331a00, emissive: 0xffc23a, emissiveIntensity: 0 });
+    // Chapa metálica de la entrada (por donde la bola sube del tablero a la pasarela).
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.08, 2.2), m.steel);
+    flap.position.copy(to3(ramp.path[0][0], ramp.path[0][1] - 0.8, 0.08));
+    flap.rotation.x = -0.05;
+    this.scene.add(shadowed(flap));
+
+    // Insert de jackpot (flecha roja) delante de la boca.
+    const shape = new THREE.Shape([new THREE.Vector2(-1.5, -1.1), new THREE.Vector2(1.5, -1.1), new THREE.Vector2(0, 1.6)]);
+    const arrowMat = insertMaterial(0xff2a2a);
     const arrow = new THREE.Mesh(new THREE.ShapeGeometry(shape), arrowMat);
     arrow.rotation.x = -Math.PI / 2;
-    arrow.position.copy(to3(ramp.mouth.x, ramp.mouth.y - 6, 0.04));
-    this.scene.add(arrow);
+    arrow.position.copy(to3(ramp.mouth.x, ramp.mouth.y - 7, 0.03));
+    const bezelShape = new THREE.Shape([new THREE.Vector2(-1.9, -1.35), new THREE.Vector2(1.9, -1.35), new THREE.Vector2(0, 2.0)]);
+    const bezel = new THREE.Mesh(new THREE.ShapeGeometry(bezelShape), new THREE.MeshStandardMaterial({ color: 0x0c0c0e }));
+    bezel.rotation.x = -Math.PI / 2;
+    bezel.position.copy(to3(ramp.mouth.x, ramp.mouth.y - 7, 0.025));
+    this.scene.add(bezel, arrow);
     this.jackpotArrow = arrowMat;
   }
 
-  // El monstruo: un agujero en la mesa y un bicho detrás que se come la bola.
+  // Agujero (saucer): una taza cromada empotrada con tres inserts verdes delante (bolas comidas).
   addSaucer(s) {
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(s.r, 28), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    const m = this.mat;
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(s.r, 32), new THREE.MeshBasicMaterial({ color: 0x000000 }));
     hole.rotation.x = -Math.PI / 2;
-    hole.position.copy(to3(s.x, s.y, 0.03));
-    this.scene.add(hole);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(s.r + 0.15, 0.18, 10, 28),
-      new THREE.MeshStandardMaterial({ color: 0xb8c4d6, metalness: 1, roughness: 0.25 }),
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.copy(to3(s.x, s.y, 0.1));
-    this.scene.add(ring);
-
-    const monster = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: 0x7c3cff, emissive: 0x3a0fa0, emissiveIntensity: 0.3, roughness: 0.5 });
-    const body = new THREE.Mesh(new THREE.SphereGeometry(2.1, 24, 18), skin);
-    body.scale.set(1, 1.15, 0.9);
-    body.position.y = 2.2;
-    const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
-    const black = new THREE.MeshStandardMaterial({ color: 0x050505 });
-    const eyes = [];
-    for (const ex of [-0.75, 0.75]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), white);
-      eye.position.set(ex, 3.1, 1.55);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), black);
-      pupil.position.set(0, 0, 0.42);
-      eye.add(pupil);
-      eyes.push(eye);
-      monster.add(eye);
-    }
-    for (const hx of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.3, 10), new THREE.MeshStandardMaterial({ color: 0xffd23f }));
-      horn.position.set(hx * 1.1, 4.5, 0);
-      horn.rotation.z = -hx * 0.35;
-      monster.add(horn);
-    }
-    const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 10), black);
-    mouth.scale.set(1.2, 0.35, 0.6);
-    mouth.position.set(0, 1.9, 1.75);
-    monster.add(body, mouth);
-    monster.traverse((m) => m.isMesh && (m.castShadow = true));
-    monster.position.copy(to3(s.x - 1.2, s.y + 3.6));
-    monster.rotation.y = 0.35; // mira un poco hacia el centro de la mesa
-    this.scene.add(monster);
-
-    // Tres luces delante del agujero: cuántas bolas lleva comidas.
-    const eatLights = [-1, 0, 1].map((i) => {
-      const mat = new THREE.MeshStandardMaterial({ color: 0x220a33, emissive: 0xc77dff, emissiveIntensity: 0 });
-      const m = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.copy(to3(s.x + 1.4 + i * 1.2, s.y - 2.6 - i * 0.2, 0.04));
-      this.scene.add(m);
+    hole.position.copy(to3(s.x, s.y, 0.02));
+    const cup = lathe([[s.r * 0.5, -0.9], [s.r * 0.95, -0.3], [s.r + 0.05, 0.02], [s.r + 0.45, 0.08], [s.r + 0.55, 0]], m.chrome);
+    cup.position.copy(to3(s.x, s.y));
+    this.scene.add(hole, cup);
+    // Pequeño parapeto metálico detrás, como en las máquinas reales.
+    const backstop = new THREE.Mesh(new THREE.CylinderGeometry(s.r + 0.7, s.r + 0.7, 1.4, 24, 1, true, Math.PI * 0.6, Math.PI * 0.8), m.steel);
+    backstop.material = m.steel.clone();
+    backstop.material.side = THREE.DoubleSide;
+    backstop.position.copy(to3(s.x, s.y, 0.7));
+    this.scene.add(shadowed(backstop));
+    this.eatLights = [-1, 0, 1].map((i) => {
+      const mat = insertMaterial(0x2bff7a);
+      this.addInsert(s.x + 2.4 + i * 1.5, s.y - 3.2 - i * 0.6, 0.55, mat);
       return mat;
     });
-    this.monster = { group: monster, mouth, skin, eatLights, chew: 0, lastEats: 0, t: 0 };
+    this.saucerFlash = 0;
+    this.saucerRing = cup;
   }
 
-  // Luces del multiplicador (×2 … ×5) en el centro de la mesa.
+  // Inserts del multiplicador (2× … 5×), con el número impreso en el plástico.
   addMultLights() {
     this.multLights = [2, 3, 4, 5].map((k, i) => {
       const c = document.createElement('canvas');
-      c.width = c.height = 64;
+      c.width = c.height = 128;
       const g = c.getContext('2d');
-      g.fillStyle = '#fff';
-      g.font = 'bold 34px system-ui, sans-serif';
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, 128, 128);
+      g.fillStyle = '#1a0a00';
+      g.font = 'bold 58px system-ui, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(`${k}×`, 32, 34);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x4a3a20, transparent: true });
-      const m = new THREE.Mesh(new THREE.CircleGeometry(1.6, 28), mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.copy(to3(-8 + i * 4, 26, 0.04));
-      this.scene.add(m);
+      g.fillText(`${k}×`, 64, 68);
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const mat = insertMaterial(0xff6a1a, map);
+      this.addInsert(-8 + i * 4, 26, 1.45, mat);
       return mat;
     });
-  }
-
-  addPlunger() {
-    const geo = new THREE.CylinderGeometry(0.9, 0.9, 6, 16);
-    geo.rotateX(Math.PI / 2);
-    geo.translate(0, 0, 3); // la cara superior en z=0 (y de mesa = 0)
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 1, roughness: 0.25 }),
-    );
-    mesh.castShadow = true;
-    this.scene.add(mesh);
-    this.plunger = mesh;
   }
 
   // Una malla por bola, creada al aparecer y retirada al desaparecer (multibola).
   addBall() {
-    this.ballGeo = new THREE.SphereGeometry(TABLE.ballRadius, 32, 24);
-    this.ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.08 });
-    this.giftMat = new THREE.MeshStandardMaterial({
+    this.ballGeo = new THREE.SphereGeometry(TABLE.ballRadius, 40, 28);
+    this.ballMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 1, roughness: 0.03 });
+    this.giftMat = new THREE.MeshPhysicalMaterial({
       color: 0xffc23a,
       metalness: 1,
-      roughness: 0.15,
+      roughness: 0.08,
       emissive: 0xff9a00,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.25,
     });
     this.ballMeshes = new Map(); // id -> malla
   }
@@ -563,11 +735,11 @@ export class TableView {
       if (isNew) {
         mesh = new THREE.Mesh(this.ballGeo, b.gift ? this.giftMat : this.ballMat);
         mesh.castShadow = true;
+        mesh.userData.born = performance.now();
         this.scene.add(mesh);
         this.ballMeshes.set(b.id, mesh);
       }
-      if (isNew) mesh.userData.born = performance.now();
-      // Al caer por el desagüe, la bola se hunde bajo la mesa.
+      // Al caer por el desagüe, la bola se hunde bajo el apron.
       let h = b.r + (b.z || 0);
       if (b.y < 0 && b.x < TABLE.laneX) h += b.y * 0.9;
       // La bola regalada "cae" sobre la mesa al aparecer.
@@ -601,10 +773,11 @@ export class TableView {
     cam.updateProjectionMatrix();
     const elev = (56 * Math.PI) / 180; // inclinación de la cámara sobre la mesa
     const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
-    // Esquinas del mueble (base, raíles y frontal).
+    // Esquinas del mueble (laterales y barra delantera).
+    const X = 25 + CAB.side;
     const corners = [];
-    for (const x of [-29, 29]) for (const z of [5, -105]) for (const y of [-4, 3]) corners.push(new THREE.Vector3(x, y, z));
-    const margin = { x: 0.97, top: 0.985, bottom: 0.96 };
+    for (const x of [-X, X]) for (const y of [CAB.front - 3.2, CAB.back + 3]) for (const h of [-3, CAB.top + 1]) corners.push(to3(x, y, h));
+    const margin = { x: 0.98, top: 0.985, bottom: 0.97 };
     const v = new THREE.Vector3();
     const place = (tz, d) => {
       cam.position.set(0, 0, tz).addScaledVector(dir, d);
@@ -652,9 +825,13 @@ export class TableView {
 
     for (const { flipper, group } of this.flipperMeshes) group.rotation.y = flipper.angle;
 
+    // Bumper golpeado: se enciende y el anillo cromado baja de golpe.
     for (const m of this.bumperMeshes) {
-      m.capMat.emissiveIntensity = 0.4 + m.bumper.flash * 4;
-      m.cap.position.y = 2.4 - m.bumper.flash * 0.5;
+      const f = m.bumper.flash;
+      m.bodyMat.emissiveIntensity = 0.15 + f * 6;
+      m.topMat.emissiveIntensity = 0.1 + f * 5;
+      m.capMat.emissiveIntensity = f * 0.6;
+      m.ring.position.y = 1.3 - f * 0.7;
       m.bumper.flash *= decay;
     }
     if (this.gate) {
@@ -666,40 +843,38 @@ export class TableView {
     }
 
     for (const m of this.slingMeshes) {
-      m.mat.emissiveIntensity = 0.25 + m.segment.flash * 4;
+      m.mat.emissiveIntensity = 0.15 + m.segment.flash * 5;
+      m.band.scale.setScalar(1);
       m.segment.flash *= decay;
     }
 
-    this.plunger.position.copy(to3(23, TABLE.plungerY - state.plungerCharge * 4, 1));
+    // El émbolo baja al cargar y el muelle se comprime.
+    const pull = state.plungerCharge * 4;
+    this.plunger.position.copy(to3(23, TABLE.plungerY - pull, 1.1));
+    this.plungerSpring.scale.z = 1 - state.plungerCharge * 0.45;
     this.syncRules(state.rules, dt);
   }
 
   syncRules(rules, dt) {
     if (!rules) return;
     const t = performance.now() / 1000;
+    const ease = Math.min(1, dt * 12);
     this.laneLights.forEach((l, i) => {
-      l.mat.emissiveIntensity += ((rules.lanes[i] ? 2.2 : 0.05) - l.mat.emissiveIntensity) * Math.min(1, dt * 12);
+      l.mat.emissiveIntensity += ((rules.lanes[i] ? 5 : 0.05) - l.mat.emissiveIntensity) * ease;
     });
     for (const d of this.dropMeshes) {
       const target = d.drop.down ? -1.2 : 1.1;
       d.h += (target - d.h) * Math.min(1, dt * (d.drop.down ? 25 : 8));
       d.mesh.position.y = d.h;
-      d.mat.emissiveIntensity = 0.35 + d.drop.flash * 3;
+      d.mat.emissiveIntensity = d.drop.flash * 1.5;
       d.drop.flash *= Math.exp(-dt * 6);
     }
-    this.jackpotArrow.emissiveIntensity = rules.jackpot ? 1.2 + Math.sin(t * 10) * 1 : 0.05;
-    this.multLights.forEach((mat, i) => mat.color.setHex(rules.mult >= i + 2 ? 0xffd257 : 0x4a3a20));
-    // El monstruo respira; cuando se come una bola, mastica y se ilumina.
-    const m = this.monster;
-    if (rules.eats !== m.lastEats) {
-      if (rules.eats > m.lastEats || rules.eats === 0) m.chew = 1;
-      m.lastEats = rules.eats;
-    }
-    m.chew = Math.max(0, m.chew - dt * 0.9);
-    const breathe = 1.3 * (1 + Math.sin(t * 2.2) * 0.03);
-    m.group.scale.set(breathe, breathe * (1 + m.chew * 0.15 * Math.abs(Math.sin(t * 18))), breathe);
-    m.mouth.scale.y = 0.35 + m.chew * 0.6 * Math.abs(Math.sin(t * 14));
-    m.skin.emissiveIntensity = 0.3 + m.chew * 1.5;
-    m.eatLights.forEach((mat, i) => (mat.emissiveIntensity = rules.eats > i ? 2 : 0.05));
+    this.jackpotArrow.emissiveIntensity = rules.jackpot ? 4.5 + Math.sin(t * 10) * 3 : 0.05;
+    this.multLights.forEach((mat, i) => {
+      mat.emissiveIntensity += ((rules.mult >= i + 2 ? 4 : 0.04) - mat.emissiveIntensity) * ease;
+    });
+    this.eatLights.forEach((mat, i) => {
+      mat.emissiveIntensity += ((rules.eats > i ? 5 : 0.05) - mat.emissiveIntensity) * ease;
+    });
   }
 }
