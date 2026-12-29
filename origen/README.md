@@ -125,7 +125,7 @@ npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
 - **Se puede jugar sin copiarse nunca** (corregido: antes era una trampa: un tope de 70 links con un aviso, y la grasa solo aparecía con 6 copias). Ahora la grasa aparece con 6 copias **o** al llevar 600 links atrapados, así que una sola cadena también llega a la burbuja (más despacio). En pantalla la cadena no pasa de 200 links, pero todo lo que atrapas cuenta igual, sin avisos. Principio: **si el juego te deja elegir un camino, ese camino tiene que funcionar**.
 - **Elegir una evolución son dos pasos**: primero marcas una opción y luego pulsas **Continuar**. Además, durante el primer medio segundo de la ventana los clics no cuentan. Así no se elige sin querer mientras clicas.
 
-## Replanteamiento visual (en curso)
+## Replanteamiento visual (hecho: el juego ya es 3D)
 
 Problema: el dibujo era una pequeña simulación física (cada link un punto que sigue al de delante, la cabeza nadando libre, la pantalla sin cámara). Nada estaba "diseñado": cada novedad (copias, cadena larga, burbuja, bordes) rompía la composición y había que poner parches (empujar desde los bordes, apretar los links), y por eso acababa viéndose pequeño y lejano.
 
@@ -155,7 +155,17 @@ Tras "Plegarse", el jugador elige **cómo se pliega su cadena**. Las tres formas
 
 - Tu ser crece **con su forma** (el muelle da más vueltas, la trenza engorda, la ramificada echa brazos).
 - Queda en el Libro de la vida; las etapas siguientes ofrecen opciones distintas según la forma.
-- Pendiente: añadir el muelle y la trenza a la maqueta para comparar las tres.
+
+**Implementado en el juego** (con el mismo look de la maqueta):
+- Tras comprar "Plegarse", en cuanto hay calma sale la ventana **"¿Cómo se pliega tu cadena?"** (dos pasos: elegir forma y "Continuar"). Es para siempre, queda en el Libro de la vida y en la cabecera ("Forma: …").
+- Efectos ahora: 🌀 muelle → se copia antes (22 links en vez de 30; 11 en vez de 14 dentro de la protocélula). 🪢 trenzada → menos copias defectuosas y los parásitos llegan menos a menudo y tardan más en dañar. 🌿 ramificada → ×1,5 links automáticos y fabrica algo de grasa sola.
+- Los tres caminos se han probado de principio a fin: todos pueden sobrevivir (y la fuente sin rescate sigue llevando a la extinción, con su explicación).
+
+**Cómo se ve el juego en 3D**:
+- Tu cadena en el centro; **las copias nadan en órbita** a su alrededor (más pequeñas, las doradas brillan); la grasa forma **un anillo en el ecuador que se va cerrando en burbuja**.
+- En la etapa de protocélulas: burbujas translúcidas en racimo con sus cadenas dentro; la que va a dividirse crece; los parásitos son bolitas rojas con pinchos.
+- La cámara encuadra siempre a tu ser (de cerca al principio, se aleja al crecer) y **la fuente queda siempre por debajo**, nunca encima.
+- Lípidos (cabeza y dos colas), chispas y links flotan en el agua; se clica sobre ellos igual que antes.
 
 ## Etapa 2 propuesta: las primeras proteínas
 

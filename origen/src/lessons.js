@@ -16,6 +16,10 @@ export const PILLS = {
     icon: '🎲', title: 'Copias con errores',
     text: 'Ninguna copia es perfecta. Casi siempre los errores estorban, pero a veces ayudan. Esa es la materia prima de la evolución.',
   },
+  formas: {
+    icon: '🧩', title: 'La forma lo es todo',
+    text: 'Una molécula hace lo que hace por su forma: cómo se dobla decide a qué se puede pegar y qué puede romper o unir. Por eso el mismo ARN, plegado de otra manera, trabaja distinto.',
+  },
   fuente: {
     icon: '🔥', title: 'Fuentes hidrotermales',
     text: 'En el fondo del mar hay chimeneas que expulsan agua caliente llena de minerales. Muchos científicos creen que la vida empezó cerca de una.',

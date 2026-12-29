@@ -147,3 +147,7 @@ body { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-seri
 /* Evolución: opción marcada y botón Continuar */
 .choice.sel { border-color: #8dffb0; background: rgba(141, 255, 176, .1); box-shadow: 0 0 22px rgba(141, 255, 176, .3); }
 .m-btn:disabled { opacity: .4; cursor: default; box-shadow: none; filter: none; }
+
+/* Elección de forma */
+#modal-box.shape { width: min(720px, 95vw); }
+.choice .d.real { font-size: 12px; opacity: .6; margin-top: 8px; font-style: italic; }
