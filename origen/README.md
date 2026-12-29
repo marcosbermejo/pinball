@@ -139,6 +139,10 @@ Cómo lo resuelven los juegos de este tipo (Spore, Cell to Singularity, agar.io)
 
 Decisión: **nada de generar imágenes con IA durante la partida**: todo lo dibuja el juego con geometría 3D.
 
+**Cómo se ve con muchos links** (deslizador de 10 a 2.000 en la maqueta, etapas 1 y 2): la cámara se ajusta siempre al tamaño real de tu ser, y la niebla y la fuente se adaptan a esa distancia.
+- **Cadena sencilla**: corta, ondula; larga, **se enrolla como un muelle** (una espiral de colores compacta).
+- **Plegada**: hasta ~40 links, una sola horquilla; con más, **varios brazos desde un nudo central** (como los ARN largos reales: ARNt, ribozimas), y con muchos más, **los brazos se ramifican como un coral**. Más links = una molécula más tupida, no patas más largas. Con 2.000 links es una bola ramificada densa en la que aún se distinguen los pares de colores.
+
 ## Etapa 2 propuesta: las primeras proteínas
 
 - **Material nuevo: aminoácidos** (se forman solos con la química primitiva: experimento de Miller-Urey, 1953). Nueva cosa que clicar.

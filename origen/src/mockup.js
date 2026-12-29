@@ -154,6 +154,175 @@ function makeStrand({ n = 12 } = {}) {
   return g;
 }
 
+// ---------- Tu ser con muchos links ----------
+// Piezas repetidas (peldaños y bolitas) con InstancedMesh para que vaya fluido aunque haya miles.
+function instancer() {
+  const rungs = BASE.map(() => []);
+  const balls = [];
+  const caps = BASE.map(() => []);
+  return {
+    rung(from, to, k) { rungs[k].push([from.clone(), to.clone()]); },
+    ball(p) { balls.push(p.clone()); },
+    cap(p, k) { caps[k].push(p.clone()); },
+    build(g, mat, rr = 0.05, br = 0.11) {
+      const cyl = new THREE.CylinderGeometry(rr, rr, 1, 8);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+      rungs.forEach((list, k) => {
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(cyl, baseMats[k], list.length);
+        list.forEach(([a, b], i) => {
+          const d = b.clone().sub(a);
+          q.setFromUnitVectors(up, d.clone().normalize());
+          sc.set(1, d.length(), 1);
+          m.compose(a.clone().add(d.multiplyScalar(0.5)), q, sc);
+          im.setMatrixAt(i, m);
+        });
+        g.add(im);
+      });
+      if (balls.length) {
+        const im = new THREE.InstancedMesh(new THREE.SphereGeometry(br, 12, 8), mat, balls.length);
+        balls.forEach((p, i) => { m.makeTranslation(p.x, p.y, p.z); im.setMatrixAt(i, m); });
+        g.add(im);
+      }
+      caps.forEach((list, k) => {
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 12, 8), baseMats[k], list.length);
+        list.forEach((p, i) => { m.makeTranslation(p.x, p.y, p.z); im.setMatrixAt(i, m); });
+        g.add(im);
+      });
+    },
+  };
+}
+
+// 1 · Cadena sencilla: corta, ondula; larga, se enrolla como un muelle (sigue siendo una forma compacta).
+function buildStrand(nLinks) {
+  const g = new THREE.Group();
+  const n = Math.max(4, Math.min(nLinks, 260));
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    if (n <= 28) pts.push(new THREE.Vector3(Math.sin(i * 0.6) * 0.5, (i - n / 2) * 0.32, Math.cos(i * 0.45) * 0.3));
+    else {
+      const turns = n / 22;
+      const a = t * turns * TAU;
+      const r = 0.9 + 0.25 * Math.sin(t * 5);
+      const h = Math.min(6.5, 2.4 + n * 0.012);
+      pts.push(new THREE.Vector3(Math.cos(a) * r, (t - 0.5) * h, Math.sin(a) * r));
+    }
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, n * 6, 0.08, 10, false), backboneMat));
+  const ins = instancer();
+  for (let i = 0; i < n; i++) {
+    const p = curve.getPointAt(i / (n - 1));
+    const k = (i * 7 + 3) % 4;
+    const dir = n <= 28 ? new THREE.Vector3(Math.cos(i * 1.1), 0, Math.sin(i * 1.1)) : new THREE.Vector3(p.x, 0, p.z).normalize();
+    const end = p.clone().add(dir.clone().multiplyScalar(0.42));
+    ins.rung(p, end, k);
+    ins.cap(end, k);
+  }
+  ins.build(g, phosMat);
+  g.userData = { tip: new THREE.Object3D(), spin: 0.25, seed: 0 };
+  g.userData.tip.position.copy(curve.getPointAt(0));
+  g.add(g.userData.tip);
+  return g;
+}
+
+// Un brazo de doble hélice (con su lazo al final), desde `origin` en la dirección `dir`.
+function helixArm(g, ins, origin, dir, pairs, seed) {
+  const len = pairs * 0.3;
+  const side = new THREE.Vector3().crossVectors(dir, Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)).normalize();
+  const axisPts = [];
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    axisPts.push(origin.clone().add(dir.clone().multiplyScalar(t * len)).add(side.clone().multiplyScalar(Math.sin(t * 2.6 + seed) * 0.35 * t)));
+  }
+  const curve = new THREE.CatmullRomCurve3(axisPts);
+  const frames = curve.computeFrenetFrames(Math.max(2, pairs - 1), false);
+  const A = [], B = [];
+  for (let i = 0; i < pairs; i++) {
+    const t = i / Math.max(1, pairs - 1);
+    const p = curve.getPointAt(t);
+    const fi = Math.min(frames.normals.length - 1, i);
+    const nrm = frames.normals[fi], bin = frames.binormals[fi];
+    const th = i * 0.62 + seed;
+    const off = (a) => nrm.clone().multiplyScalar(Math.cos(a) * 0.42).add(bin.clone().multiplyScalar(Math.sin(a) * 0.42));
+    A.push(p.clone().add(off(th)));
+    B.push(p.clone().add(off(th + Math.PI * 0.85)));
+  }
+  const end = curve.getPointAt(1), tan = curve.getTangentAt(1);
+  const loop = [end.clone().add(tan.clone().multiplyScalar(0.45)).add(A[pairs - 1].clone().sub(end).multiplyScalar(0.4)),
+    end.clone().add(tan.clone().multiplyScalar(0.62)), end.clone().add(tan.clone().multiplyScalar(0.45)).add(B[pairs - 1].clone().sub(end).multiplyScalar(0.4))];
+  const strand = new THREE.CatmullRomCurve3([...A, ...loop, ...B.slice().reverse()]);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(strand, pairs * 10, 0.075, 8, false), backboneMat));
+  for (let i = 0; i < pairs - 1; i++) {
+    const k = (i * 5 + Math.floor(seed * 3)) % 4;
+    const mid = A[i].clone().add(B[i]).multiplyScalar(0.5);
+    ins.rung(A[i], mid, k);
+    ins.rung(B[i], mid, PAIR[k]);
+    ins.ball(A[i]);
+    ins.ball(B[i]);
+  }
+  return A[0];
+}
+
+// 2 · Plegada: hasta ~40 links, una horquilla. Con más, se pliega en brazos desde un nudo central,
+// y los brazos a su vez se ramifican (como un coral): más links = una molécula más tupida, no patas más largas.
+function buildFolded(nLinks) {
+  const g = new THREE.Group();
+  const ins = instancer();
+  const pairs = Math.max(4, Math.floor(nLinks / 2));
+  let tip = new THREE.Vector3();
+  const knotMat = new THREE.MeshStandardMaterial({ color: 0xcff4ff, emissive: 0x2a8fb3, emissiveIntensity: 0.3, roughness: 0.35 });
+  if (pairs <= 20) {
+    tip = helixArm(g, ins, new THREE.Vector3(0, -pairs * 0.15, 0), new THREE.Vector3(0, 1, 0), pairs, 0.4);
+  } else {
+    // Tramos de unos 10-14 pares. Los primeros salen del nudo central; el resto, de las puntas de otros tramos.
+    const L = pairs < 120 ? 14 : pairs < 400 ? 12 : 10;
+    const segs = Math.min(110, Math.ceil(pairs / L));
+    const primaries = Math.min(9, segs);
+    const tips = [];
+    for (let i = 0; i < primaries; i++) {
+      const y = 1 - ((i + 0.5) / primaries) * 2;
+      const r = Math.sqrt(1 - y * y);
+      const a = i * 2.39996;
+      const dir = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).normalize();
+      const len = Math.max(6, Math.round(L * (0.85 + 0.3 * ((i * 37) % 10) / 10)));
+      const start = dir.clone().multiplyScalar(0.6);
+      const t = helixArm(g, ins, start, dir, len, i * 1.7);
+      if (i === 0) tip = t;
+      tips.push({ end: start.clone().add(dir.clone().multiplyScalar(len * 0.3 + 0.55)), dir, kids: 0, depth: 1 });
+    }
+    g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 2), knotMat));
+    // Ramificar: cada punta puede abrir dos brazos más, girados hacia fuera.
+    let made = primaries;
+    let qi = 0;
+    while (made < segs && qi < tips.length) {
+      const parent = tips[qi];
+      if (parent.kids >= 2) { qi++; continue; }
+      const side = new THREE.Vector3().crossVectors(parent.dir, new THREE.Vector3(0.3, 1, 0.2).normalize()).normalize();
+      const turn = (parent.kids === 0 ? 1 : -1) * 0.75;
+      const dir = parent.dir.clone().applyAxisAngle(side, turn).normalize();
+      const len = Math.max(5, Math.round(L * 0.8 * (0.85 + 0.3 * ((made * 53) % 10) / 10)));
+      helixArm(g, ins, parent.end, dir, len, made * 1.3);
+      // Un nudito donde se separan los brazos.
+      if (parent.kids === 0) {
+        const k = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), knotMat);
+        k.position.copy(parent.end);
+        g.add(k);
+      }
+      parent.kids++;
+      tips.push({ end: parent.end.clone().add(dir.clone().multiplyScalar(len * 0.3 + 0.5)), dir, kids: 0, depth: parent.depth + 1 });
+      made++;
+    }
+  }
+  ins.build(g, phosMat);
+  g.userData = { tip: new THREE.Object3D(), spin: 0.2, seed: 0.7 };
+  g.userData.tip.position.copy(tip);
+  g.add(g.userData.tip);
+  return g;
+}
+
 // ---------- La burbuja ----------
 function makeBubble(radius) {
   const g = new THREE.Group();
@@ -287,6 +456,39 @@ const STATS = [
   '<b>1,4K</b> links<i>·</i><b>32</b> grasa<i>·</i><b>1</b> protocélula',
 ];
 
+// Cuántos links tiene tu ser (para probar cómo se ve con muchos).
+let nLinks = 64;
+const fmtN = (n) => (n < 1000 ? String(n) : `${(Math.floor(n / 100) / 10).toString().replace('.', ',')}K`);
+let camWant = CAM[1];
+// La cámara se ajusta al tamaño real de tu ser: siempre llena la pantalla, nunca se ve diminuto.
+function fitCamera() {
+  const box = new THREE.Box3();
+  for (const p of parts) box.expandByObject(p);
+  if (stage >= 2) { camWant = CAM[stage]; return; }
+  const r = box.getBoundingSphere(new THREE.Sphere()).radius;
+  const fov = (camera.fov * Math.PI) / 180;
+  camWant = Math.max(6.5, (r / Math.sin(fov / 2)) * 1.25);
+}
+function rebuild() {
+  const s = stage;
+  stage = -1;
+  setStage(s);
+}
+const slider = document.getElementById('links');
+const toN = (v) => Math.round(10 * Math.pow(200, v / 1000));
+const toV = (n) => Math.round((Math.log(n / 10) / Math.log(200)) * 1000);
+let rebuildT = 0;
+function setLinks(n, now) {
+  nLinks = Math.max(10, Math.min(2000, n));
+  slider.value = toV(nLinks);
+  document.getElementById('links-n').textContent = fmtN(nLinks);
+  clearTimeout(rebuildT);
+  if (now) rebuild();
+  else rebuildT = setTimeout(rebuild, 60);
+}
+slider.oninput = () => setLinks(toN(Number(slider.value)));
+document.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => setLinks(nLinks + Number(b.dataset.add), true)));
+
 function setStage(s) {
   if (s === stage) return;
   stage = s;
@@ -294,8 +496,9 @@ function setStage(s) {
   parts = [];
   companions.length = 0;
   if (bubble) { being.remove(bubble); bubble = null; }
-  if (s === 0) parts.push(makeStrand({ n: 12 }));
-  else parts.push(makeHelix({ pairs: s === 1 ? 15 : 18 }));
+  if (s === 0) parts.push(buildStrand(nLinks));
+  else if (s === 1) parts.push(buildFolded(nLinks));
+  else parts.push(makeHelix({ pairs: 18 }));
   if (s >= 2) {
     for (let i = 0; i < 7; i++) {
       const c = makeHelix({ pairs: 12 + Math.floor(rand(0, 6)), golden: i === 2 || i === 5 });
@@ -306,7 +509,9 @@ function setStage(s) {
   }
   if (s === 3) { bubble = makeBubble(3.6); being.add(bubble); }
   for (const p of [...parts, ...companions]) being.add(p);
-  document.getElementById('stats').innerHTML = STATS[s];
+  document.getElementById('stats').innerHTML = s <= 1 ? `<b>${fmtN(nLinks)}</b> links` : STATS[s];
+  document.getElementById('grow').style.display = s <= 1 ? '' : 'none';
+  fitCamera();
   document.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', Number(b.dataset.s) === s));
 }
 document.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => setStage(Number(b.dataset.s))));
@@ -326,6 +531,7 @@ canvas.addEventListener('pointerdown', (e) => {
   scene.add(m);
   flyers.push({ m, from, t: 0 });
   parts[0].userData.pulse = 1;
+  if (stage <= 1) setTimeout(() => setLinks(nLinks + 1), 500);
   const p = document.createElement('div');
   p.className = 'pop';
   p.textContent = '+1';
@@ -351,7 +557,7 @@ function tick() {
   const t = clock.elapsedTime;
 
   // Cámara: se acerca o se aleja para que tu ser llene siempre la pantalla.
-  const want = CAM[stage];
+  const want = camWant;
   camera.position.z += (want - camera.position.z) * Math.min(1, dt * 1.6);
   camera.position.x = Math.sin(t * 0.12) * 0.6;
   camera.position.y = -0.2 + Math.sin(t * 0.17) * 0.25;
@@ -390,11 +596,18 @@ function tick() {
   }
   for (const s of smoke) {
     const k = (s.userData.t + t * 0.06) % 1;
-    s.position.set(Math.sin(t * 0.3 + k * 6) * 0.4 * k, vent.position.y + 2.2 + k * 7, vent.position.z);
-    s.scale.setScalar(0.6 + k * 4);
+    const vk = vent.scale.x;
+    s.position.set(Math.sin(t * 0.3 + k * 6) * 0.4 * k * vk, vent.position.y + (2.2 + k * 7) * vk, vent.position.z);
+    s.scale.setScalar((0.6 + k * 4) * vk);
     s.material.opacity = (1 - k) * 0.45;
   }
   vent.userData.glow.intensity = 34 + Math.sin(t * 3) * 6;
+  // La fuente y la niebla se adaptan a la distancia de la cámara.
+  const k = Math.max(1, camera.position.z / 12);
+  vent.scale.setScalar(k);
+  vent.position.set(0, -6.6 * k, -3 * k);
+  scene.fog.density = 0.035 / k;
+  vent.userData.glow.distance = 14 * k;
 
   // Links que has atrapado volando hacia la punta.
   for (const f of flyers) {
