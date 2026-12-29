@@ -125,6 +125,20 @@ npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
 - **Se puede jugar sin copiarse nunca** (corregido: antes era una trampa: un tope de 70 links con un aviso, y la grasa solo aparecía con 6 copias). Ahora la grasa aparece con 6 copias **o** al llevar 600 links atrapados, así que una sola cadena también llega a la burbuja (más despacio). En pantalla la cadena no pasa de 200 links, pero todo lo que atrapas cuenta igual, sin avisos. Principio: **si el juego te deja elegir un camino, ese camino tiene que funcionar**.
 - **Elegir una evolución son dos pasos**: primero marcas una opción y luego pulsas **Continuar**. Además, durante el primer medio segundo de la ventana los clics no cuentan. Así no se elige sin querer mientras clicas.
 
+## Replanteamiento visual (en curso)
+
+Problema: el dibujo era una pequeña simulación física (cada link un punto que sigue al de delante, la cabeza nadando libre, la pantalla sin cámara). Nada estaba "diseñado": cada novedad (copias, cadena larga, burbuja, bordes) rompía la composición y había que poner parches (empujar desde los bordes, apretar los links), y por eso acababa viéndose pequeño y lejano.
+
+Cómo lo resuelven los juegos de este tipo (Spore, Cell to Singularity, agar.io):
+1. **Tu ser siempre ocupa buena parte de la pantalla**: al crecer, **la cámara se aleja**; tu ser no encoge.
+2. **El número cuenta "cuánto"; el dibujo cuenta "qué eres"**: no se dibujan 1.400 links uno a uno, sino un personaje que cambia de forma al evolucionar.
+3. **Las copias son compañeras** que nadan alrededor, más pequeñas.
+4. **Composición diseñada por etapa**, y cada cambio de etapa es un movimiento de cámara.
+
+**Maqueta en 3D** (`origen/mockup.html`, también en `/origen/mockup.html` del despliegue): Three.js con iluminación, brillo (bloom), niebla y fondo de agua profunda. Cuatro etapas con botones: 1 · cadena sencilla (con los links como dientes), 2 · doble hélice plegada (con su lazo), 3 · con 7 copias compañeras (2 doradas), 4 · dentro de la burbuja (esfera translúcida con 520 cabecitas de grasa). La fuente hidrotermal es una chimenea de roca con boca incandescente y humo. Clicar en tu ser hace volar un link hacia la punta.
+
+Decisión: **nada de generar imágenes con IA durante la partida**: todo lo dibuja el juego con geometría 3D.
+
 ## Etapa 2 propuesta: las primeras proteínas
 
 - **Material nuevo: aminoácidos** (se forman solos con la química primitiva: experimento de Miller-Urey, 1953). Nueva cosa que clicar.
