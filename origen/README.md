@@ -30,6 +30,7 @@ npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
 10. **Guiarse por la naturaleza en los materiales.** Recoges lo que tu ser toma de fuera; lo que sabe fabricar, lo produce dentro. La sopa de ARN y la protocélula toman links y grasa del agua (las membranas de grasa sencillas dejan pasar nucleótidos poco a poco: experimentos de Szostak). Cuando aprende a fabricar sus links (especialización Cocinera / metabolismo), los links dejan de recogerse y pasan a producirse dentro. Un animal ya no recoge links: come y respira. Cada etapa añade un material nuevo como foco y los anteriores pasan a segundo plano, solo si tiene sentido biológico.
 11. **El papel de cada material, explicado en el juego.** En la protocélula: 🧬 links = lo que usan tus cadenas para copiarse y para las mejoras (los parásitos te los roban); 🧈 grasa = tu cuerpo (crecer y dividirte). Debajo del contador, siempre, el objetivo del momento.
 12. **Enemigos claros y poco a poco.** El primero aparece solo y el juego se para para presentarlo; luego alguno suelto; solo más tarde se multiplican y pueden matar (avisando antes). Aspecto inconfundible de enemigo.
+13. **Todo camino que se ofrece tiene que funcionar.** Si el juego deja elegir algo (por ejemplo, no copiarse), no puede luego bloquear al jugador como si hubiera hecho trampas. Puede ser más lento o más arriesgado, o acabar en una extinción explicada, pero nunca en un callejón sin explicación.
 
 ## Lo que ya está hecho (etapa 0: el ARN)
 
@@ -121,7 +122,7 @@ npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
 ## Hecho después (quinta ronda)
 
 - **La cadena siempre se ve**: a medida que crece, sus links se aprietan (la cadena cabe siempre en su zona sin estrujarse); la cabeza gira antes de llegar a un borde y vuelve más deprisa si el grueso de la cadena se ha alejado del centro; los bordes empujan suavemente hacia dentro en vez de dejarla clavada.
-- **Sin copiarse, la cadena no crece sin fin**: con 70 links deja de alargarse (los links van a la reserva) y el narrador avisa: "La cadena no puede crecer más · para seguir, tendrá que aprender a copiarse".
+- **Se puede jugar sin copiarse nunca** (corregido: antes era una trampa: un tope de 70 links con un aviso, y la grasa solo aparecía con 6 copias). Ahora la grasa aparece con 6 copias **o** al llevar 600 links atrapados, así que una sola cadena también llega a la burbuja (más despacio). En pantalla la cadena no pasa de 200 links, pero todo lo que atrapas cuenta igual, sin avisos. Principio: **si el juego te deja elegir un camino, ese camino tiene que funcionar**.
 - **Elegir una evolución son dos pasos**: primero marcas una opción y luego pulsas **Continuar**. Además, durante el primer medio segundo de la ventana los clics no cuentan. Así no se elige sin querer mientras clicas.
 
 ## Etapa 2 propuesta: las primeras proteínas

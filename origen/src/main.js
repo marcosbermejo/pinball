@@ -305,12 +305,7 @@ function attach(f) {
     else { S.bank++; return; }
   }
   if (S.stage === 0 && S.copyAt && s.ks.length >= S.copyAt && S.strands.length >= 20) { S.bank++; return; } // sin sitio: a la reserva
-  if (S.stage === 0 && !S.copyAt && s.ks.length >= 70) {
-    // Sin saber copiarse, no puede alargarse más: el link se guarda.
-    S.bank++;
-    if (!S.seenTooLong) { S.seenTooLong = true; say('La cadena no puede crecer más', 'para seguir, tendrá que aprender a copiarse'); }
-    return;
-  }
+  if (S.stage === 0 && s.ks.length >= 200) { S.bank++; return; } // en pantalla no se alarga más, pero el link cuenta igual
   const tail = s.beads[s.beads.length - 1];
   s.ks.push(f.k);
   s.beads.push({ x: tail.x - Math.cos(s.ang) * s.seg, y: tail.y - Math.sin(s.ang) * s.seg });
@@ -867,7 +862,7 @@ function moveStrand(s, c, R, speed, dt, others) {
   h.y += Math.sin(s.ang) * speed * dt;
   if (S.stage === 0) {
     const vis = folded(s) ? Math.ceil(s.beads.length / 2) : s.beads.length;
-    const want = Math.max(7, Math.min(SEG, (R * 1.6) / Math.max(1, vis - 1)));
+    const want = Math.max(2.5, Math.min(SEG, (R * 1.6) / Math.max(1, vis - 1)));
     s.seg += (want - s.seg) * Math.min(1, dt * 2);
   }
   // En la etapa 1, la cabeza no sale de su protocélula.
@@ -943,7 +938,7 @@ function update(dt) {
   S.soup = S.soup.filter((p) => !p.taken);
 
   // Grasa flotando.
-  if (!S.fatOn && S.up.copiar && S.strands.length >= 6) {
+  if (!S.fatOn && ((S.up.copiar && S.strands.length >= 6) || S.total >= 600)) {
     S.fatOn = true;
     say('¿Qué son esas cosas amarillas que flotan?', 'tócalas');
     unlockPill('grasa');
