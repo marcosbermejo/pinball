@@ -1,0 +1,168 @@
+# Origen
+
+Un incremental sobre el origen de la vida. Empiezas siendo una simple cadena de ARN en el fondo del mar, hace 4.000 millones de años, y según lo que elijas acabas convertido en un animal, una planta… o te extingues por el camino.
+
+```bash
+npm install
+npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
+```
+
+---
+
+## La idea
+
+- **Incremental de un jugador**: haces clic en tu ser, los números suben, compras mejoras que automatizan y te hacen avanzar.
+- **Casi un tamagotchi**: más que acción, observas cómo tu ser evoluciona y sobrevive gracias a las decisiones que tomaste.
+- **Distintos destinos**: las decisiones llevan a seres distintos (planta, hongo, animal…) o a la **extinción**.
+- **Retrasar la evolución todo lo posible**: cuanto más detallado y más cositas, mejor. Si hay que bajar al nivel de molécula, se baja.
+
+## Principios de diseño (lo aprendido con los prototipos)
+
+1. **No debe parecer una clase.** Si el jugador cree que el objetivo es aprender, deja de jugar. El primer prototipo de la célula parecía una actividad online del colegio: paneles, listas, botones. Error.
+2. **El juego se centra en tu ser.** Cuando el jugador hace clic, está mirando a su ser, no a un HUD. El progreso tiene que verse ahí mismo: el ser crece, el número salta junto al clic, el contador está debajo del ser. Nada de paneles laterales, registros ni barras arriba.
+3. **Progreso visible desde el primer segundo.** En el primer prototipo, los primeros 30 segundos no pasaba nada visible al clicar. Ahora el primer clic ya alarga tu cadena y salta un "+1".
+4. **Nada aparece antes de tener sentido.** No hay "basura" hasta saber cómo entran y salen las cosas; no hay ojos hasta evolucionar ojos.
+5. **Realista, pero mono.** "Cute" significa colores pastel, líneas suaves y brillo, no caras. Nada de ojos, boca ni "estado de ánimo": una célula no siente nada hasta tener sistema nervioso. Lo que se muestra es su **estado físico** (color, forma, movimiento).
+6. **Explicaciones mínimas.** Cada mejora tiene una frase corta: aprendes sin agobiarte. Al jugador le gustó.
+7. **Sin límites arbitrarios.** El clic manual siempre funciona (si no hay links cerca, sube uno de la fuente). Los recursos no se agotan.
+8. **Precios honestos.** Si tienes lo que pone, puedes comprarlo. Si al pagar una cadena se quedara sin links, conserva 1 de regalo (el jugador no tiene que pensar en remanentes).
+9. **Nunca comprar sin querer.** Hay que evitar que una mejora aparezca justo donde el jugador está clicando y se compre por accidente (ahora salen **arriba a la derecha, como una notificación**, para no tapar la fuente; solo se pueden pulsar si llevan 0,7 s a la vista y llevas 0,45 s sin clicar en tu ser).
+10. **Guiarse por la naturaleza en los materiales.** Recoges lo que tu ser toma de fuera; lo que sabe fabricar, lo produce dentro. La sopa de ARN y la protocélula toman links y grasa del agua (las membranas de grasa sencillas dejan pasar nucleótidos poco a poco: experimentos de Szostak). Cuando aprende a fabricar sus links (especialización Cocinera / metabolismo), los links dejan de recogerse y pasan a producirse dentro. Un animal ya no recoge links: come y respira. Cada etapa añade un material nuevo como foco y los anteriores pasan a segundo plano, solo si tiene sentido biológico.
+11. **El papel de cada material, explicado en el juego.** En la protocélula: 🧬 links = lo que usan tus cadenas para copiarse y para las mejoras (los parásitos te los roban); 🧈 grasa = tu cuerpo (crecer y dividirte). Debajo del contador, siempre, el objetivo del momento.
+12. **Enemigos claros y poco a poco.** El primero aparece solo y el juego se para para presentarlo; luego alguno suelto; solo más tarde se multiplican y pueden matar (avisando antes). Aspecto inconfundible de enemigo.
+
+## Lo que ya está hecho (etapa 0: el ARN)
+
+- Fondo: el mar profundo de noche, con el brillo cálido de una **fuente hidrotermal** abajo, y **links** de colores flotando (A rosa, U amarillo, G azul, C verde).
+- Tu ser: una **cadena de ARN** que nada como un gusanito. Al clicar atrapa un link, que vuela hacia ella y se engancha a la cola.
+- Mejoras (burbujas que flotan junto a tu ser; se pagan con tus propios links, y la cadena se acorta):
+  1. **Plegarse**: la cadena se dobla, sus links se emparejan (A–U, G–C) y se ve como **doble hélice**. Atrapa links sola.
+  2. **Bucles pegajosos**: cada clic atrapa 2.
+  3. **Copiarse**: al llegar a 30 links se parte en dos copias. A veces una copia sale con errores (más rápida o más lenta): selección natural sin explicarla.
+  4. **Pliegue perfecto**: las copias atrapan el doble de rápido.
+  5. **Acercarse a la fuente**: el calor lo acelera todo (×2).
+  6. **Atrapa más fuerte**: cada clic atrapa 4.
+  7. **Pegarse a la grasa**: las copias atrapan grasa solas.
+- **La grasa**: unos bichitos amarillos (cabeza y dos colas) que flotan. Al tocarlos se colocan en un **anillo alrededor de tus cadenas**; con 60 trozos el anillo se cierra y se forma la **burbuja** (protocélula).
+- Herramientas de prueba en la consola del navegador: `__ff(segundos, true, 'grasa' | 'fuente')` juega en avance rápido (sirve para medir el ritmo) y `__resetBook()` borra el Libro de la vida.
+
+## Etapa 1: la protocélula (hecha)
+
+- Al cerrarse el anillo de grasa sale una ventana ("Una burbuja… la comida entra con dificultad") y **tu ser pasa a ser la burbuja**, con tus cadenas dentro (caben 5 por protocélula; lo que no cabe se guarda como links).
+- **Los links entran despacio por la membrana.** Clicar una protocélula mete links de golpe. Mejoras: **Poros** (entran solos, se ven como agujeritos en la membrana), **Canales** (×2) y **Abrazo de membrana** (10 por clic).
+- **Crecer y dividirse**: la grasa que atrapas va a la protocélula más cercana; con 30 se estrangula por la mitad (forma de cacahuete) y **se parte en dos**, repartiendo las cadenas.
+- **Parásitos**: tras la primera división aparecen cadenas grises cortitas que se copian a tu costa y te roban links. Se rompen tocándolas. Con 5 en una protocélula, esa protocélula muere.
+- **Primera decisión** (con 3 protocélulas):
+  - 🔥 **Vivir pegada a la fuente**: todo ×3… pero la fuente avisa ("calienta menos que antes", "se está apagando"), se apaga y tus protocélulas mueren una a una. **Extinción**: "Dependías del calor de la fuente. Cuando se apagó, tus protocélulas no supieron vivir sin él." Es el callejón sin salida que llega pronto.
+  - 🧈 **Fabricar tu propia grasa**: creces y te divides sola, sin parásitos nuevos. Llega a "Has sobrevivido… Próximamente: las primeras proteínas" (**continuará**).
+- Ritmo con el jugador automático: burbuja a los ~2 min, decisión a los ~2,5-3 min, final a los ~3-3,5 min.
+
+## Libro de la vida (hecho)
+
+- Botón 📖 abajo a la derecha. Un histórico de partidas: fecha, duración, cada paso (🧬 cadena de ARN → 🌀 se pliega → 👯 se copia → 🫧 burbuja → 🕳️ poros → ➗ primera división → 🦠 parásitos → la decisión) y cómo acabó (✝ extinción con su causa, ⏳ continuará, en curso o abandonada).
+- Se guarda en el navegador (`localStorage`), así que sobrevive a recargar la página. Las partidas en las que no llegaste a jugar no se muestran.
+- La partida en curso **no** se guarda: al recargar se empieza de cero (pendiente).
+
+## Hecho del feedback
+
+- Introducción en una ventana que se cierra a mano: "Hace 4.000 millones de años… en el fondo del mar, junto a una fuente caliente. Eres una simple cadena de ARN."
+- Compras sin querer: las mejoras salen **a los lados** de tu ser (nunca encima) y no se pueden pulsar el primer 0,7 s después de aparecer ni si acabas de clicar en el juego (0,35 s).
+- Números abreviados: 1,1K · 15,4K · 2,3M · 4B.
+
+## Hecho en la segunda ronda de feedback
+
+- "Haz clic" sin la mano flotante.
+- Al formarse la burbuja, la ventana explica el papel de cada material (🧬 links / 🧈 grasa) y bajo el contador siempre aparece **el objetivo del momento** ("🧈 Atrapa grasa para crecer y dividirte: 3/30 · protocélulas 1/3", "🦠 Toca los parásitos para romperlos", "🧈 Rodéate de grasa: 40/60").
+- En la protocélula los links siguen entrando aunque no compres poros (0,9/s por protocélula; 3/s con poros) y los precios son alcanzables (Canales 600, Abrazo 1,2K).
+- Copias distintas: la primera vez se explica ("las lilas atrapan más rápido; las grises, más despacio").
+- **Parásitos con aspecto de enemigo**: rojos, oscuros y con pinchos. Llegan poco a poco: el primero, unos segundos después de la primera división, con una ventana que lo presenta ("Algo se ha colado… tócalo para romperlo"); luego uno suelto cada 40-65 s; solo a partir de la 3ª división se copian solos. Con 3 en una protocélula, su membrana se pone roja y avisa; con 5, muere.
+- Al cerrarse la burbuja, las cadenas ya no asoman por fuera.
+- Poros nuevos: un hueco en la membrana entre dos proteínas azuladas (antes, una bola negra).
+- **Botón «?»** (abajo a la izquierda): una lección opcional y corta de la etapa actual (el mundo de ARN; las burbujas de Szostak). Pausa el juego.
+
+## Hecho en la tercera ronda de feedback
+
+- **Director de novedades**: nunca una ventana encima de otra (se ponen en cola, con un respiro de 1,2 s entre una y otra). El primer parásito espera a que haya calma (15 s sin novedades) y la decisión espera 6 s de calma.
+- **Mejoras arriba a la derecha**, como notificación.
+- **Precio exacto** (ver principio 8).
+- Al llegar al máximo de 20 copias, las cadenas dejan de crecer (los links van a la reserva): ya no hay cadenas larguísimas que se salgan de la pantalla.
+- "¿Qué son esas cosas **amarillas** que flotan?"
+- **Píldoras de información** en vez de lecciones largas: 2-3 líneas ligadas a lo que acaba de pasar (ARN, ribozimas, cómo se copia, copias con errores, fuentes hidrotermales, grasas, burbujas de Szostak, membranas, dividirse, parásitos moleculares). El «?» brilla cuando hay una nueva; se pueden repasar las anteriores (‹ ›). El juego se pausa mientras lees.
+- **Chispas**: cada 45-75 s sube de la fuente algo brillante; si lo atrapas, te da unos 25 s de producción (y +6 de grasa a cada protocélula en la etapa 1). Para que jugar activamente rinda más que mirar.
+- Clicar una protocélula también le da un poco de grasa (+0,35).
+- **Extinción justa**:
+  - Al elegir: "Todo va el triple de rápido… mientras dure la fuente".
+  - Cuando la fuente empieza a fallar aparece una **última oportunidad**: "¡Aprender a fabricar grasa!" (1,5K links). Si la compras, sobrevives ("justo a tiempo").
+  - La pantalla de extinción explica **qué pasó** y da una **pista**.
+
+## El ciclo del juego (decidido y hecho)
+
+**Mirar cómo crece tu ser → como mucho, clicar para acelerar → al llenarse la barra, el juego se para → leer y elegir → seguir mirando.** Es el ciclo de los roguelites tipo *survivors* (Megabonk, Vampire Survivors), no el de la tienda permanente de Cookie Clicker.
+
+- **Barra de "Próxima evolución"** bajo el contador: se llena con los links que atrapas (no se gastan: funcionan como experiencia). Cada evolución pide más (10, 40, 110, 260, 550, 1K, 1,9K, 3,2K…).
+- Al llenarse, **el juego se para** (no te pierdes nada mientras lees) y eliges. **Primero 1 opción** (para aprender la mecánica), luego 2, 2, 2… y más adelante 3.
+- **Lo que no eliges vuelve a la bolsa** y puede salir en otra evolución. Las **decisiones de destino** (fuente o grasa propia) son aparte y para siempre.
+- Las opciones **imprescindibles** (plegarse, copiarse, poros) salen siempre primero hasta que las coges; el resto son **aceleradores**.
+- **Sin rarezas por ahora**: las rarezas se parecen demasiado a las mutaciones grandes ("te sale un cuerno"), que llegarán mucho más tarde.
+- Ventajas: se acabaron las compras sin querer, el "tengo 155 y no puedo comprar la de 150" y las ventanas mientras clicas.
+- Bolsa actual: Plegarse, Copiarse, Bucles pegajosos (×2), Brazos largos (×4), Pliegue perfecto, Acercarse a la fuente, Pegarse a la grasa, Atraer la grasa (etapa 0); Poros (sola, la primera de la etapa 1), Canales, Abrazo de membrana, Membrana elástica (etapa 1).
+- **Última oportunidad**: cuando la fuente empieza a apagarse, la próxima evolución será "¡Aprender a fabricar grasa!" y la barra se acorta: si la llenas a tiempo (clicando), te salvas.
+
+## Hecho en la cuarta ronda de feedback
+
+- **Números totales al mismo nivel**, arriba en el centro: "6K links · 18 grasa · 5 protocélulas" (+ links/s, la barra de evolución y el objetivo). Sobre un fondo oscuro para que se lea.
+- **Grasa como fondo común** en la protocélula: cada 30 (20 con Membrana elástica) se divide la protocélula que toca (por turnos; es la que se ve crecer). Clicar una protocélula da +0,35 de grasa; una chispa, +10.
+- **La grasa sube más rápido** (y sale más) y aparece en cuanto tienes 6 copias.
+- **Los links ya no se amontonan en el centro**: brotan repartidos a lo ancho del fondo.
+- **La chimenea hidrotermal se ve**: roca, boca incandescente y humo. Con "Acercarse a la fuente" tu ser baja despacio y la chimenea se ve más grande y cercana. (Moverse no es una mecánica: solo con una evolución y con animación. Idea de futuro: salir a tierra igual.)
+- **Sorpresas raras y que se notan** (~1 de cada 10 copias): ✨ copia **dorada** (atrapa ×4; sus copias también son doradas; aviso del narrador; se cuentan: "16 copias (2 doradas)"), 💔 copia **defectuosa** (gris; se deshace a los 6 s). En la protocélula, cada copia dorada hace entrar un 50 % más de links.
+- Anillo de grasa: 80 trozos.
+
+## Etapa 2 propuesta: las primeras proteínas
+
+- **Material nuevo: aminoácidos** (se forman solos con la química primitiva: experimento de Miller-Urey, 1953). Nueva cosa que clicar.
+- **Protorribosoma**: una cadena aprende a unir aminoácidos → primeras proteínas (el centro del ribosoma actual sigue siendo ARN).
+- **Proteínas como herramientas** que eliges fabricar: 🧱 péptidos de membrana (membrana más fuerte, crece más rápido) · 🛡️ proteínas defensoras (contra parásitos) · ⚗️ enzimas que fabrican links dentro de ti → **dejas de recoger links**.
+- **Bifurcación real**: "seguir guardando todo en ARN" → **catástrofe de errores** (las copias acumulan errores al crecer las instrucciones y dejan de funcionar) → extinción; "guardar las instrucciones en ADN" → mucho más estable → **LUCA**, la primera célula de verdad.
+- **Guardar la partida en curso** (la etapa será más larga).
+
+## Pendiente
+
+- Guardar la partida en curso.
+- Más adelante: pasar a 3D (modelos) cuando la jugabilidad esté clara.
+- Alargar las etapas (ahora todo dura unos 3-4 minutos con el jugador automático).
+- Etapa 2: las primeras proteínas.
+
+## El árbol de la evolución
+
+- **El número de opciones varía**: tras la burbuja puede haber solo 1 camino, luego 2, luego otra vez 2, luego 3… El árbol se va abriendo.
+- **Hay caminos que acaban en extinción** ("no pasaste la selección natural"). Es lo realista: casi todos los linajes se extinguieron. Unos caminos son mucho más largos que otros. Hasta encontrar los caminos "buenos", el jugador se queda por el camino y vuelve a empezar (aire de roguelike).
+- Para que extinguirse no frustre:
+  - **Saber por qué** en una frase ("tus protocélulas no fabricaban su comida y la fuente se apagó").
+  - **Un árbol de la vida permanente** entre partidas: caminos descubiertos, extinciones y huecos por explorar. Es la colección que invita a rejugar.
+  - **Los callejones sin salida, pronto**: si te extingues, que no sea tras una hora.
+- **Tendencias en vez de ramas infinitas**: un árbol 3 × 3 × 3… crece demasiado (5 decisiones = 243 caminos). Propuesta: las opciones pertenecen a unas pocas familias, cada elección suma a una tendencia, y el destino depende de la tendencia dominante y de unas pocas bifurcaciones reales.
+- Primeras especializaciones propuestas (no decidido cuántas aparecen tras la burbuja):
+  - 🍳 **Cocinera** — montar tus propios links con azúcar, fosfato y base. Tendencia **autosuficiencia** → plantas, algas.
+  - 🧱 **Constructora** — fabricar tu propia grasa; crecer, dividirse, quedarse pegadas. Tendencia **unión** → colonias, hongos, esponjas, corales.
+  - 📜 **Copista** — copias fieles, romper parásitos, luego "notar" el exterior. Tendencia **información** → animales, inteligencia.
+- Bifurcaciones reales que llegarán más tarde: bacterias o arqueas · tragarse una mitocondria · tragarse un cloroplasto (plantas) · vivir sola o en grupo (pluricelulares).
+
+## Biología de referencia (simplificada)
+
+- **La forma de vida más simple**: los virus y los viroides (un anillo de ARN de ~300 letras) no se consideran vivos. La célula más simple que vive sola es una bacteria tipo *Mycoplasma* (~500 genes). La célula mínima artificial, **JCVI-syn3.0** (2016), tiene 473 genes.
+- **Mundo de ARN**: la hipótesis más aceptada. Primero apareció una molécula de ARN capaz de copiarse; luego quedó encerrada en una burbuja de grasa (**protocélula**), antepasada de todas las células.
+- **Links = nucleótidos** (también llamados bases): A (adenina), U (uracilo), G (guanina), C (citosina). Cada nucleótido tiene **azúcar** (ribosa), **fosfato** (el "gancho" que une un link con el siguiente) y **base** (la "letra"). Cómo se formaron los primeros nucleótidos es uno de los grandes misterios del origen de la vida.
+- **ARN plegado**: el ARN es una sola hebra, pero se dobla sobre sí mismo y sus bases se emparejan (A con U, G con C), formando tramos de doble hélice. Algunos ARN plegados aceleran reacciones (**ribozimas**).
+- **Después del mundo de ARN**: competencia y **parásitos** → la burbuja protege a las cadenas que cooperan → la burbuja crece y se **divide** → **especialización** (metabolismo) → el ARN fabrica **proteínas** (el núcleo del ribosoma sigue siendo ARN, un fósil de esa época) → aparece el **ADN** como almacén estable → **LUCA**, el último antepasado común de todos los seres vivos.
+- **ATP**: la "pila" de la célula. Tres fosfatos en fila; al romper el último se libera energía. Se recarga rompiendo glucosa. Sin mitocondria, 2 ATP por glucosa; con mitocondria, unos 30.
+- **Mitocondria**: era una bacteria que una célula se tragó y no digirió. **Cloroplasto**: igual, pero con un alga (inicio del camino planta).
+- **Eslabón** en inglés es *link* (*rung* es el peldaño de una escalera).
+
+## Historia de prototipos
+
+- `pinpals` — pinball 2.5D PVP. Bonito, pero como juego no tenía sentido: acababas machacando las teclas, y el rival no importaba.
+- `atraco-temporal` — puzle de bucles temporales (esquivar a tus versiones del pasado). Buena mecánica, pero exige diseñar niveles muy bien pensados.
+- `celula` v1 (en el historial de git) — incremental de una bacteria con paneles. Parecía una clase y no se veía progreso al clicar.
+- `celula` v2 (**Origen**, actual) — una cadena de ARN en el centro de la pantalla, sin paneles.
+- Lección del PVP (por si se retoma): el rival tiene que importar, como en Clash Royale.

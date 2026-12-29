@@ -1,86 +1,34 @@
-# Pinpals
+# Juegos
 
-Pinball 2.5D para el navegador con modo PVP en tiempo real.
+Los tres prototipos en un solo repositorio y un solo despliegue, con una página de inicio para elegir.
 
-- **Juego** (raíz del repo): Vite + Three.js. Cada jugador simula su mesa en su navegador.
-- **Servidor** (`server/`): Node + WebSocket. Empareja a los dos jugadores de una sala,
-  reenvía los mensajes de uno a otro, lleva el reloj y decide el resultado. También guarda
-  los perfiles (cuenta de invitado, nombre, idioma y estadísticas).
+| Carpeta | Ruta publicada | Qué es |
+|---|---|---|
+| `home/` | `/` | Página de inicio |
+| `origen/` | `/origen/` | **Origen**: incremental sobre el origen de la vida (el juego en desarrollo). Ver `origen/README.md`. |
+| `pinpals/` | `/pinpals/` | Pinball 2.5D para dos jugadores en tiempo real. Ver `pinpals/README.md`. |
+| `atraco/` | `/atraco/` | Atraco temporal: puzle de bucles temporales. |
 
-## La mesa
-
-Puntos base (se multiplican por el multiplicador, de ×1 a ×5, que vuelve a ×1 al perder una bola propia):
-
-| Elemento | Qué hay que hacer | Puntos |
-| --- | --- | --- |
-| Bumpers / gomas | Golpearlos | 1.000 / 250 |
-| Carriles superiores | Pasar por los tres (los flippers mueven las luces) | 2.500 cada uno; 25.000 y **+1 multiplicador** al completarlos |
-| Dianas abatibles (izquierda) | Tumbar las tres | 5.000 cada una; 50.000 al completarlas y se enciende el **jackpot** |
-| Pasarela (boca derecha) | Entrar con fuerza | 20.000; ×N si encadenas otra en menos de 5 s (combo); +250.000 si el jackpot está encendido |
-| Monstruo (agujero izquierdo) | Que se coma la bola | 15.000; a la tercera, 150.000 |
-
-La geometría está en `src/table.js`, las reglas en `src/game.js` y el dibujo en `src/render.js`.
-
-## Desarrollo en local
+## Desarrollo
 
 ```bash
-npm install
-cd server && npm install && cd ..
-npm run server   # servidor en ws://localhost:8080
-npm run dev      # juego en http://localhost:5173
+npm install            # instala las dependencias de los tres juegos
+npx vite origen        # jugar a Origen en local (o pinpals / atraco)
+npm run build          # compila todo en dist/
+npm run preview        # compila y sirve dist/ en http://localhost:4173
 ```
 
-En local los perfiles se guardan en `server/data/db.json` (no se sube al repo).
+## Despliegue en Vercel
 
-Para jugar contra ti mismo, abre una pestaña normal y otra con `?perfil=2`: cada una usa
-una cuenta distinta. Crea una sala en la primera y entra con el código desde la segunda.
+Un único proyecto de Vercel conectado a este repositorio. La configuración está en `vercel.json` (instala, ejecuta `npm run build` y publica `dist/`), así que no hay que tocar nada en el panel salvo una variable:
 
-### Sonidos
+- `VITE_SERVER_URL` = la URL `wss://…` del servidor de Pinpals en Render (la misma que tiene el proyecto de Vercel antiguo de Pinpals). Sin ella, Pinpals no encuentra al rival; Origen y Atraco no la necesitan.
 
-```bash
-npm run gen:audio              # genera los que falten en public/audio/
-npm run gen:audio -- bumper    # regenera uno concreto
-```
+## Servidor de Pinpals (Render)
 
-Necesita `ELEVENLABS_API_KEY` en `.env` (copia `.env.example`).
+Solo lo usa Pinpals (salas online y perfiles). Origen y Atraco funcionan enteros en el navegador.
+El servicio de Render se despliega desde este mismo repositorio con **Root Directory = `pinpals/server`** (antes era `server`, cuando Pinpals estaba en la raíz).
 
-## Despliegue
+## Origen de cada juego
 
-### Servidor en Render
-
-New → **Web Service** → este repo, con:
-
-| Campo | Valor |
-|---|---|
-| Root Directory | `server` |
-| Runtime | Node |
-| Build Command | `npm install` |
-| Start Command | `npm start` |
-| Region | Frankfurt (la más cercana a España) |
-| Health Check Path | `/` |
-
-Te dará una URL tipo `https://pinpals-server.onrender.com`.
-
-#### Base de datos (perfiles)
-
-1. New → **Postgres**, en la misma región (Frankfurt).
-2. Copia su **Internal Database URL**.
-3. En el Web Service del servidor → Environment → añade `DATABASE_URL` con esa URL.
-
-El servidor crea la tabla solo al arrancar. Sin `DATABASE_URL`, los perfiles se guardan en
-el disco del servidor y se pierden en cada despliegue.
-
-### Juego en Vercel
-
-En el proyecto de Vercel → Settings → Environment Variables:
-
-| Variable | Valor |
-|---|---|
-| `VITE_SERVER_URL` | `wss://pinpals-server.onrender.com` (la URL de Render con `wss://`) |
-
-Después, **Redeploy**: la variable se aplica al construir la web.
-
-## Salas
-
-Partida rápida (emparejamiento) o sala privada con código (`?sala=CÓDIGO`). El primero es J1,
-el segundo J2 y el resto espectadores.
+Este repositorio era el de Pinpals (`marcosbermejo/pinball`); su historial se conserva. Origen y Atraco se trajeron de sus carpetas locales (`celula` y `atraco-temporal`, que quedan como copias antiguas). A partir de ahora, **todo se desarrolla aquí**.

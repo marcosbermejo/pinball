@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Atraco temporal</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <div id="level-card">
+        <div class="kicker" id="level-num">Nivel 1</div>
+        <div class="title" id="level-name">La joyería</div>
+        <div id="objective"></div>
+      </div>
+      <div id="clock-box">
+        <div id="clock">0:00.0</div>
+        <div id="limit"></div>
+        <div id="toast"></div>
+      </div>
+      <div id="side-card">
+        <div class="kicker">Saltos</div>
+        <div id="jumps"></div>
+        <div class="kicker" id="you-label"></div>
+      </div>
+      <div id="bottom">
+        <div id="keys">
+          <kbd>WASD</kbd>/<kbd>flechas</kbd> moverte · <kbd>Espacio</kbd> volver al principio · <kbd>Mayús</kbd> acelerar el tiempo · <kbd>R</kbd> repetir esta vuelta
+        </div>
+      </div>
+    </div>
+    <div id="flash"></div>
+    <div id="overlay" class="hidden"><div id="panel"></div></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
