@@ -149,6 +149,7 @@ const EVOS = [
 ];
 const EVO = Object.fromEntries(EVOS.map((e) => [e.id, e]));
 // Cuántos links hacen falta para cada evolución, y cuántas opciones se ofrecen (1, luego 2, 2… y más tarde 3).
+const SHAPE_AT = 30; // largo de tu cadena antes de preguntar cómo se pliega (antes de que se parta en copias)
 const EVO_AT = [10, 40, 110, 260, 550, 1050, 1900, 3200, 5200, 8000, 12000, 17500, 25000, 35000, 48000, 65000, 88000];
 const evoNeed = (n) => EVO_AT[n] ?? Math.round(EVO_AT[EVO_AT.length - 1] * 1.3 ** (n - EVO_AT.length + 1));
 const evoChoices = (n) => (n === 0 ? 1 : n < 6 ? 2 : 3);
@@ -727,8 +728,10 @@ function update(dt) {
   // ¿Toca evolucionar?
   const holdEvo = S.over || (S.stage === 0 && S.done);
   // Tras plegarse: ¿con qué forma? (decisión de destino)
-  if (S.needShape && !S.shape && !modalOpen() && S.time - S.lastNovelty > 2) { S.needShape = false; present(shapeChoice); }
-  if (!holdEvo && !S.needShape && S.total >= S.evoAt && !modalOpen() && S.time - S.lastNovelty > 1.2) present(showEvolution);
+  // Se pregunta cuando la cadena ya ha crecido un poco (no nada más plegarse).
+  const shapeDue = S.needShape && !S.shape && ((S.strands[0]?.ks.length ?? 0) >= SHAPE_AT || S.total >= 100);
+  if (shapeDue && !modalOpen() && S.time - S.lastNovelty > 2) { S.needShape = false; present(shapeChoice); }
+  if (!holdEvo && !shapeDue && S.total >= S.evoAt && !modalOpen() && S.time - S.lastNovelty > 1.2) present(showEvolution);
 
   // La fuente: si elegiste vivir pegada a ella… se apaga.
   if (S.fork === 'fuente') {

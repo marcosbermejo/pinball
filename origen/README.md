@@ -157,7 +157,7 @@ Tras "Plegarse", el jugador elige **cómo se pliega su cadena**. Las tres formas
 - Queda en el Libro de la vida; las etapas siguientes ofrecen opciones distintas según la forma.
 
 **Implementado en el juego** (con el mismo look de la maqueta):
-- Tras comprar "Plegarse", en cuanto hay calma sale la ventana **"¿Cómo se pliega tu cadena?"** (dos pasos: elegir forma y "Continuar"). Es para siempre, queda en el Libro de la vida y en la cabecera ("Forma: …").
+- Tras comprar "Plegarse" **se deja crecer la cadena**: la pregunta sale cuando tu cadena mide 30 links (lo que mide justo antes de poder copiarse), para que veas una hélice larga antes de decidir cómo plegarla. Entonces, en cuanto hay calma, sale la ventana **"¿Cómo se pliega tu cadena?"** (dos pasos: elegir forma y "Continuar"). Es para siempre, queda en el Libro de la vida y en la cabecera ("Forma: …").
 - Efectos ahora: 🌀 muelle → se copia antes (22 links en vez de 30; 11 en vez de 14 dentro de la protocélula). 🪢 trenzada → menos copias defectuosas y los parásitos llegan menos a menudo y tardan más en dañar. 🌿 ramificada → ×1,5 links automáticos y fabrica algo de grasa sola.
 - Los tres caminos se han probado de principio a fin: todos pueden sobrevivir (y la fuente sin rescate sigue llevando a la extinción, con su explicación).
 
