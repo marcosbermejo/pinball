@@ -143,6 +143,20 @@ Decisión: **nada de generar imágenes con IA durante la partida**: todo lo dibu
 - **Cadena sencilla**: corta, ondula; larga, **se enrolla como un muelle** (una espiral de colores compacta).
 - **Plegada**: hasta ~40 links, una sola horquilla; con más, **varios brazos desde un nudo central** (como los ARN largos reales: ARNt, ribozimas), y con muchos más, **los brazos se ramifican como un coral**. Más links = una molécula más tupida, no patas más largas. Con 2.000 links es una bola ramificada densa en la que aún se distinguen los pares de colores.
 
+## Idea: la forma del plegado es una decisión de destino
+
+Tras "Plegarse", el jugador elige **cómo se pliega su cadena**. Las tres formas existen en la naturaleza; la pizca de fantasía es que la forma se hereda y condiciona el futuro (la idea de fondo sí es científica: la forma de una molécula decide qué puede hacer).
+
+| Forma | Qué es (real) | Efecto ahora | Tendencia |
+|---|---|---|---|
+| 🌀 Muelle | Hélice larga y flexible que se enrolla | Se copia más rápido | Información → animales |
+| 🪢 Trenzada | Superenrollamiento, como el ADN largo: compacta y resistente | El calor y los parásitos la dañan menos | Resistencia / unión → colonias, hongos, corales |
+| 🌿 Ramificada | Varios brazos desde un nudo (ARNt, ribozimas): cada brazo, un trabajo | Más trabajos a la vez | Autosuficiencia → plantas |
+
+- Tu ser crece **con su forma** (el muelle da más vueltas, la trenza engorda, la ramificada echa brazos).
+- Queda en el Libro de la vida; las etapas siguientes ofrecen opciones distintas según la forma.
+- Pendiente: añadir el muelle y la trenza a la maqueta para comparar las tres.
+
 ## Etapa 2 propuesta: las primeras proteínas
 
 - **Material nuevo: aminoácidos** (se forman solos con la química primitiva: experimento de Miller-Urey, 1953). Nueva cosa que clicar.
