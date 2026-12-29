@@ -837,11 +837,25 @@ function moveStrand(s, c, R, speed, dt, others) {
   s.turn *= 0.98;
   s.ang += s.turn * dt;
   const dist = Math.hypot(c.x - h.x, c.y - h.y);
-  if (dist > R) {
+  let steer = dist > R ? 2.5 : 0;
+  if (S.stage === 0) {
+    // Cerca de un borde, gira antes de llegar.
+    const edge = Math.min(h.x - 30, W - 30 - h.x, h.y - 150, H - 110 - h.y);
+    if (edge < 140) steer = Math.max(steer, 5 * (1 - Math.max(0, edge) / 140) + 1.5);
+    // Si el grueso de la cadena se ha alejado del centro, vuelve.
+    const half = s.beads.slice(0, Math.ceil(s.beads.length / 2));
+    const mx = half.reduce((a, b) => a + b.x, 0) / half.length;
+    const my = half.reduce((a, b) => a + b.y, 0) / half.length;
+    const far = Math.hypot(mx - c.x, my - c.y);
+    if (far > R * 0.55) steer = Math.max(steer, 2);
+    // Mientras está descolocada, nada más deprisa para volver.
+    speed *= 1 + Math.min(1.5, Math.max(0, far - R * 0.4) / R);
+  }
+  if (steer) {
     let d = Math.atan2(c.y - h.y, c.x - h.x) - s.ang;
     while (d > Math.PI) d -= TAU;
     while (d < -Math.PI) d += TAU;
-    s.ang += d * dt * 2.5;
+    s.ang += d * Math.min(1, dt * steer);
   }
   for (const o of others) {
     if (o === s) continue;
@@ -851,6 +865,11 @@ function moveStrand(s, c, R, speed, dt, others) {
   }
   h.x += Math.cos(s.ang) * speed * dt;
   h.y += Math.sin(s.ang) * speed * dt;
+  if (S.stage === 0) {
+    const vis = folded(s) ? Math.ceil(s.beads.length / 2) : s.beads.length;
+    const want = Math.max(7, Math.min(SEG, (R * 1.6) / Math.max(1, vis - 1)));
+    s.seg += (want - s.seg) * Math.min(1, dt * 2);
+  }
   // En la etapa 1, la cabeza no sale de su protocélula.
   if (S.stage === 1 && dist > R * 1.4) { h.x += (c.x - h.x) * 0.1; h.y += (c.y - h.y) * 0.1; }
   for (let i = 1; i < s.beads.length; i++) {
@@ -868,16 +887,15 @@ function moveStrand(s, c, R, speed, dt, others) {
 // se curva suavemente hacia el centro, y nunca pasa de los bordes.
 function keepOnScreen(s, c, R, dt) {
   const x0 = 30, x1 = W - 30, y0 = 150, y1 = H - 110;
-  for (let i = 1; i < s.beads.length; i++) {
+  const soft = 90; // a menos de esto de un borde, empieza a empujar hacia dentro
+  for (let i = 0; i < s.beads.length; i++) {
     const b = s.beads[i];
-    const d = Math.hypot(b.x - c.x, b.y - c.y);
-    if (d > R * 1.15) {
-      const k = Math.min(1, (d - R * 1.15) / (R * 0.6)) * Math.min(1, dt * 4);
-      b.x += (c.x - b.x) * k * 0.5;
-      b.y += (c.y - b.y) * k * 0.5;
-    }
-    b.x = Math.max(x0, Math.min(x1, b.x));
-    b.y = Math.max(y0, Math.min(y1, b.y));
+    const push = (dist) => (dist < soft ? ((soft - dist) / soft) ** 2 * 260 * dt : 0);
+    b.x += push(b.x - x0) - push(x1 - b.x);
+    b.y += push(b.y - y0) - push(y1 - b.y);
+    // Último recurso, con margen: nunca fuera de la pantalla.
+    b.x = Math.max(x0 - 20, Math.min(x1 + 20, b.x));
+    b.y = Math.max(y0 - 40, Math.min(y1 + 40, b.y));
   }
 }
 

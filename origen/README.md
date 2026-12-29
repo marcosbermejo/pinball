@@ -120,7 +120,7 @@ npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
 
 ## Hecho después (quinta ronda)
 
-- **La cadena siempre se ve**: lo que se aleja demasiado del centro se curva hacia dentro, y nunca pasa de los bordes de la pantalla.
+- **La cadena siempre se ve**: a medida que crece, sus links se aprietan (la cadena cabe siempre en su zona sin estrujarse); la cabeza gira antes de llegar a un borde y vuelve más deprisa si el grueso de la cadena se ha alejado del centro; los bordes empujan suavemente hacia dentro en vez de dejarla clavada.
 - **Sin copiarse, la cadena no crece sin fin**: con 70 links deja de alargarse (los links van a la reserva) y el narrador avisa: "La cadena no puede crecer más · para seguir, tendrá que aprender a copiarse".
 - **Elegir una evolución son dos pasos**: primero marcas una opción y luego pulsas **Continuar**. Además, durante el primer medio segundo de la ventana los clics no cuentan. Así no se elige sin querer mientras clicas.
 
