@@ -118,6 +118,12 @@ npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
 - **Sorpresas raras y que se notan** (~1 de cada 10 copias): ✨ copia **dorada** (atrapa ×4; sus copias también son doradas; aviso del narrador; se cuentan: "16 copias (2 doradas)"), 💔 copia **defectuosa** (gris; se deshace a los 6 s). En la protocélula, cada copia dorada hace entrar un 50 % más de links.
 - Anillo de grasa: 80 trozos.
 
+## Hecho después (quinta ronda)
+
+- **La cadena siempre se ve**: lo que se aleja demasiado del centro se curva hacia dentro, y nunca pasa de los bordes de la pantalla.
+- **Sin copiarse, la cadena no crece sin fin**: con 70 links deja de alargarse (los links van a la reserva) y el narrador avisa: "La cadena no puede crecer más · para seguir, tendrá que aprender a copiarse".
+- **Elegir una evolución son dos pasos**: primero marcas una opción y luego pulsas **Continuar**. Además, durante el primer medio segundo de la ventana los clics no cuentan. Así no se elige sin querer mientras clicas.
+
 ## Etapa 2 propuesta: las primeras proteínas
 
 - **Material nuevo: aminoácidos** (se forman solos con la química primitiva: experimento de Miller-Urey, 1953). Nueva cosa que clicar.

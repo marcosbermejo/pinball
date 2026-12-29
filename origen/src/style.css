@@ -143,3 +143,7 @@ body { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-seri
 .choices.n1 { grid-template-columns: minmax(0, 320px); justify-content: center; }
 .choices.n3 { grid-template-columns: 1fr 1fr 1fr; }
 @media (max-width: 640px) { .choices.n3, .choices { grid-template-columns: 1fr; } }
+
+/* Evolución: opción marcada y botón Continuar */
+.choice.sel { border-color: #8dffb0; background: rgba(141, 255, 176, .1); box-shadow: 0 0 22px rgba(141, 255, 176, .3); }
+.m-btn:disabled { opacity: .4; cursor: default; box-shadow: none; filter: none; }

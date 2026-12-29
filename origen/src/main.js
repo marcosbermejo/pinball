@@ -221,9 +221,22 @@ function showEvolution() {
     <h1>${one ? 'Un paso más' : 'Elige un camino'}</h1>
     <p class="muted">${one ? 'Tu ser ha atrapado suficientes links para cambiar.' : 'Elige una. La otra puede volver a aparecer más adelante.'}</p>
     <div class="choices n${opts.length}">${opts.map((e) => `<button class="choice" data-e="${e.id}">
-      <div class="ic">${e.icon}</div><div class="t">${e.name}</div><div class="d">${e.text}</div></button>`).join('')}</div>`;
+      <div class="ic">${e.icon}</div><div class="t">${e.name}</div><div class="d">${e.text}</div></button>`).join('')}</div>
+    <div class="m-actions"><button class="m-btn primary" id="evo-go" disabled>${one ? 'Continuar' : 'Elige una opción'}</button></div>`;
   modalEl.classList.remove('hidden');
-  modalBox.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => pickEvo(b.dataset.e)));
+  // Dos pasos para no elegir sin querer: primero marcas una opción, luego «Continuar».
+  // Y durante el primer medio segundo, los clics no cuentan (por si venías clicando).
+  const opened = now();
+  let chosen = null;
+  const go = modalBox.querySelector('#evo-go');
+  modalBox.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => {
+    if (now() - opened < 500) return;
+    chosen = b.dataset.e;
+    modalBox.querySelectorAll('[data-e]').forEach((x) => x.classList.toggle('sel', x === b));
+    go.disabled = false;
+    go.textContent = 'Continuar';
+  }));
+  go.onclick = () => { if (chosen && now() - opened > 500) pickEvo(chosen); };
 }
 function pickEvo(id) {
   const e = EVO[id];
@@ -292,6 +305,12 @@ function attach(f) {
     else { S.bank++; return; }
   }
   if (S.stage === 0 && S.copyAt && s.ks.length >= S.copyAt && S.strands.length >= 20) { S.bank++; return; } // sin sitio: a la reserva
+  if (S.stage === 0 && !S.copyAt && s.ks.length >= 70) {
+    // Sin saber copiarse, no puede alargarse más: el link se guarda.
+    S.bank++;
+    if (!S.seenTooLong) { S.seenTooLong = true; say('La cadena no puede crecer más', 'para seguir, tendrá que aprender a copiarse'); }
+    return;
+  }
   const tail = s.beads[s.beads.length - 1];
   s.ks.push(f.k);
   s.beads.push({ x: tail.x - Math.cos(s.ang) * s.seg, y: tail.y - Math.sin(s.ang) * s.seg });
@@ -841,7 +860,25 @@ function moveStrand(s, c, R, speed, dt, others) {
     b.x = a.x + (dx / d) * s.seg;
     b.y = a.y + (dy / d) * s.seg;
   }
+  if (S.stage === 0) keepOnScreen(s, c, R, dt);
   s.pulse = Math.max(0, s.pulse - dt * 3);
+}
+
+// Que ninguna parte de la cadena se salga de la pantalla: lo que se aleja demasiado
+// se curva suavemente hacia el centro, y nunca pasa de los bordes.
+function keepOnScreen(s, c, R, dt) {
+  const x0 = 30, x1 = W - 30, y0 = 150, y1 = H - 110;
+  for (let i = 1; i < s.beads.length; i++) {
+    const b = s.beads[i];
+    const d = Math.hypot(b.x - c.x, b.y - c.y);
+    if (d > R * 1.15) {
+      const k = Math.min(1, (d - R * 1.15) / (R * 0.6)) * Math.min(1, dt * 4);
+      b.x += (c.x - b.x) * k * 0.5;
+      b.y += (c.y - b.y) * k * 0.5;
+    }
+    b.x = Math.max(x0, Math.min(x1, b.x));
+    b.y = Math.max(y0, Math.min(y1, b.y));
+  }
 }
 
 function update(dt) {
