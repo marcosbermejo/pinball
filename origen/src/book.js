@@ -36,6 +36,14 @@ export function startRun() {
       run.end = { type, text };
       this.flush(t);
     },
+    // Seguir una partida guardada: se apunta en la suya, no en una nueva.
+    resume(prev) {
+      const all = load().filter((r) => !(r.n === run.n && r.date === run.date));
+      const old = prev && all.find((r) => r.n === prev.n && r.date === prev.date);
+      if (!old) return;
+      save(all);
+      Object.assign(run, old);
+    },
     flush(t) {
       run.time = Math.round(t);
       const all = load();
@@ -57,6 +65,8 @@ export function bookHtml(currentDate) {
     let end;
     if (r.end?.type === 'extincion') end = `<div class="end bad">✝ Extinción. ${r.end.text}</div>`;
     else if (r.end?.type === 'continua') end = `<div class="end good">⏳ ${r.end.text}</div>`;
+    else if (r.end?.type === 'luca') end = `<div class="end good">🧫 ${r.end.text}</div>`;
+    else if (r.end?.type === 'virus') end = `<div class="end virus">🦠 ${r.end.text}</div>`;
     else end = `<div class="end">${live ? '● En curso' : 'Abandonada'}</div>`;
     const steps = r.steps.map((s) => `<span class="st" title="${clock(s.t)}">${s.icon} ${s.text}</span>`).join('<span class="ar">→</span>');
     return `<div class="run ${live ? 'live' : ''}"><div class="rh"><b>Partida ${r.n}</b><span>${date} · ${clock(r.time)}</span></div>

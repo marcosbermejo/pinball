@@ -44,4 +44,32 @@ export const PILLS = {
     icon: '🦠', title: 'Parásitos moleculares',
     text: 'En los experimentos siempre aparecen ARN cortos que se copian rapidísimo sin hacer nada útil. Encerrarse en burbujas ayudó a frenarlos.',
   },
+  aminoacidos: {
+    icon: '🟢', title: 'Aminoácidos',
+    text: 'Las piezas de las proteínas. Se forman solos con la química del agua primitiva: en 1953, Stanley Miller los fabricó en un frasco con agua, gases y chispas.',
+  },
+  ribosoma: {
+    icon: '🧩', title: 'El ribosoma',
+    text: 'La máquina que une aminoácidos para hacer proteínas. Hoy está en todas tus células, y su corazón sigue siendo ARN: un recuerdo del mundo de ARN.',
+  },
+  catastrofe: {
+    icon: '⚠️', title: 'La catástrofe de errores',
+    text: 'Cada copia de ARN trae algún error. Con una receta corta no pasa nada; con una larga, los errores se acumulan hasta que las copias dejan de funcionar.',
+  },
+  enzimas: {
+    icon: '⚗️', title: 'Enzimas',
+    text: 'Proteínas que aceleran reacciones químicas. Con ellas, una célula fabrica dentro lo que antes tenía que encontrar fuera.',
+  },
+  adn: {
+    icon: '🧬', title: 'El ADN',
+    text: 'Una cadena doble, más estable que el ARN y que se puede reparar. Guarda las instrucciones (la biblioteca); el ARN las lleva (el mensajero); las proteínas trabajan (los obreros).',
+  },
+  luca: {
+    icon: '🧫', title: 'LUCA',
+    text: 'El último antepasado común de todos los seres vivos. Vivió hace unos 4.000 millones de años, y todos sus descendientes (bacterias, plantas, animales, tú) usan el mismo sistema de ADN, ARN y proteínas.',
+  },
+  virus: {
+    icon: '🦠', title: 'Los virus',
+    text: 'No pueden vivir solos: entran en una célula y usan lo que ella fabrica para copiarse. Algunos, como el de la gripe, guardan sus instrucciones solo en ARN.',
+  },
 };

@@ -17,6 +17,10 @@ export const MAT = {
   knot: std(0xcff4ff, 0x2a8fb3, 0.3, { roughness: 0.35 }),
   fat: std(0xffe9a8, 0xffb84a, 0.35),
   parasite: std(0x5a0a1c, 0xff2a55, 0.7, { roughness: 0.5 }),
+  amino: std(0xb9ffd9, 0x3fdc95, 0.5, { roughness: 0.35 }),
+  ribo: std(0xe4d2ff, 0x9b6bff, 0.45, { roughness: 0.35 }),
+  prot: std(0xffffff, 0xffffff, 0.12, { roughness: 0.35 }), // se tiñe por instancia
+  capsid: std(0xffd7c2, 0xff8a5c, 0.5, { roughness: 0.4 }),
 };
 // Copias dorada y defectuosa: el esqueleto cambia de material; los peldaños se quedan con sus colores.
 const backboneFor = (o) => (o.gold ? MAT.gold : o.gray ? MAT.gray : MAT.backbone);
@@ -339,5 +343,56 @@ export function makeParasite() {
     g.add(s);
   }
   g.userData = { spin: rand(1, 2.5) };
+  return g;
+}
+
+// ---------- Etapa 2 ----------
+// Un aminoácido: pieza facetada y pequeña (verde menta), distinta de los links y la grasa.
+export function makeAmino() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.TetrahedronGeometry(0.17, 0), MAT.amino));
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.22, 5), MAT.amino);
+  tail.position.y = -0.18;
+  g.add(tail);
+  return g;
+}
+// El ribosoma: dos piezas redondeadas de distinto tamaño (las dos subunidades).
+export function makeRibosome() {
+  const g = new THREE.Group();
+  const big = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), MAT.ribo);
+  const small = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 2), MAT.ribo);
+  small.position.set(0.05, 0.45, 0.08);
+  small.scale.set(1.25, 0.8, 1);
+  g.add(big, small);
+  return g;
+}
+// La cápsula de un virus: un icosaedro de varillas con pinchos en los vértices.
+export function makeCapsid() {
+  const g = new THREE.Group();
+  const ico = new THREE.IcosahedronGeometry(1, 0);
+  const edges = new THREE.EdgesGeometry(ico);
+  const p = edges.attributes.position;
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < p.count; i += 2) {
+    const a = new THREE.Vector3().fromBufferAttribute(p, i), b = new THREE.Vector3().fromBufferAttribute(p, i + 1);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, a.distanceTo(b), 6), MAT.capsid);
+    rod.position.copy(a).add(b).multiplyScalar(0.5);
+    rod.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize());
+    g.add(rod);
+  }
+  const v = ico.attributes.position;
+  const seen = new Set();
+  for (let i = 0; i < v.count; i++) {
+    const d = new THREE.Vector3().fromBufferAttribute(v, i);
+    const key = d.toArray().map((x) => x.toFixed(2)).join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 5), MAT.capsid);
+    sp.position.copy(d.clone().multiplyScalar(1.14));
+    sp.quaternion.setFromUnitVectors(up, d.clone().normalize());
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), MAT.capsid);
+    knob.position.copy(d.clone().multiplyScalar(1.3));
+    g.add(sp, knob);
+  }
   return g;
 }

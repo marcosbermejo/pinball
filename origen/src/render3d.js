@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildBeing, makeBubble, makeVent, makeParasite, softSprite, MAT, BASE, TAU } from './shapes.js';
+import { buildBeing, makeBubble, makeVent, makeParasite, makeAmino, makeRibosome, makeCapsid, softSprite, MAT, BASE, TAU } from './shapes.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const fib = (i, n) => {
@@ -55,6 +55,10 @@ export class World {
     this.flyVis = new Map();
     this.fatVis = new Map();
     this.sparkVis = new Map();
+    this.aminoVis = new Map();
+    this.focus = new THREE.Vector3(0, -0.45, 0); // adónde mira la cámara
+    this.focusTarget = null;
+    this.lin = []; // tu linaje, al fondo (etapa 2)
     this.shellR = 3;
     this.addFatShell();
     this.bubble0 = null;
@@ -201,8 +205,10 @@ export class World {
     for (const v of this.strandVis.values()) v.seen = false;
     for (const v of this.cellVis.values()) v.seen = false;
     let radius;
+    this.focusTarget = null;
     if (S.stage === 0) radius = this.frameStage0(S, dt);
-    else radius = this.frameStage1(S, dt);
+    else if (S.stage === 1) radius = this.frameStage1(S, dt);
+    else radius = this.frameStage2(S, dt);
 
     // Cosas de la lógica que hay que celebrar con chispitas.
     for (const fx of S.fx.splice(0)) {
@@ -212,6 +218,8 @@ export class World {
         this.burst(p, fx.surprise === 'oro' ? 0xffd36b : fx.surprise === 'rota' ? 0x8a929e : 0xffffff, 16);
       }
       if (fx.type === 'kill' && fx.mesh) this.burst(fx.mesh, 0xff3d6a, 18);
+      if (fx.type === 'lose' && this.cellVis.get(fx.cellOf)) this.burst(this.cellVis.get(fx.cellOf).g.getWorldPosition(new THREE.Vector3()), 0x8a929e, 14);
+      if (fx.type === 'kill' && fx.cellOf && this.cellVis.get(fx.cellOf)) this.burst(this.cellVis.get(fx.cellOf).g.getWorldPosition(new THREE.Vector3()), 0xff3d6a, 18);
       if (fx.type === 'divide' && this.cellVis.get(fx.c)) this.burst(this.cellVis.get(fx.c).pos, 0xffe9a8, 30);
       if (fx.type === 'spark') this.burst(new THREE.Vector3(fx.x, fx.y, fx.z), 0xfff3b0, 40);
     }
@@ -227,8 +235,11 @@ export class World {
     const want = Math.max(4.2, (radius / Math.tan(fov / 2)) * 1.12);
     this.camDist += (want - this.camDist) * Math.min(1, dt * 1.4);
     const k = Math.max(1, this.camDist / 12);
-    this.camera.position.set(Math.sin(t * 0.12) * 0.5 * k, -0.25 * k + Math.sin(t * 0.17) * 0.25, this.camDist);
-    this.camera.lookAt(0, -0.45 * k, 0);
+    // La cámara mira a tu ser (o, en la transición, a tu mejor protocélula).
+    this.focus.lerp(this.focusTarget || new THREE.Vector3(0, -0.45 * k, 0), Math.min(1, dt * 1.6));
+    const f = this.focus;
+    this.camera.position.set(f.x + Math.sin(t * 0.12) * 0.5 * k, f.y + 0.2 * k + Math.sin(t * 0.17) * 0.25, f.z + this.camDist);
+    this.camera.lookAt(f);
     this.being.position.y = -0.3 * k + Math.sin(t * 0.6) * 0.12 * k;
 
     // La fuente, la niebla y el humo se adaptan a la distancia (y a si la fuente se apaga).
@@ -357,6 +368,9 @@ export class World {
     const mid = targets.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, n));
     let far = baseR;
     const next = S.nextCellRef;
+    const tr = S.trans;
+    const tq = tr ? Math.min(1, tr.t / 2) : 0;
+    if (!tr) this.transBurst = false;
     S.cells.forEach((c, i) => {
       let v = this.cellVis.get(c);
       if (!v) {
@@ -379,9 +393,16 @@ export class World {
       v.bubble.rotation.z = c.axis || 0;
       const u = v.bubble.userData.mat.uniforms;
       u.uTime.value = t + i;
-      u.uAlpha.value = c.dying ? Math.max(0, 1 - c.dying) : 1;
+      u.uAlpha.value = (c.dying ? Math.max(0, 1 - c.dying) : 1) * (tr && c !== tr.cell ? 1 - 0.7 * tq : 1);
       const starving = S.vent < 0.3 && S.fork === 'fuente';
-      if (c.danger && Math.sin(t * 8) > -0.2) u.uTint.value.setRGB(1, 0.3, 0.42);
+      if (tr && c === tr.cell) {
+        // La elegida brilla y la cámara se acerca.
+        const g = 1 + 0.25 * Math.sin(t * 5);
+        u.uTint.value.setRGB(1 * g, 0.95 * g, 0.75 * g);
+        u.uAlpha.value = 1 + 0.6 * tq;
+        this.focusTarget = v.g.getWorldPosition(new THREE.Vector3());
+        if (!this.transBurst && tq > 0.4) { this.transBurst = true; this.burst(this.focusTarget.clone(), 0xfff3c4, 70); }
+      } else if (c.danger && Math.sin(t * 8) > -0.2) u.uTint.value.setRGB(1, 0.3, 0.42);
       else if (starving) u.uTint.value.setRGB(0.62, 0.64, 0.72);
       else u.uTint.value.setRGB(1, 0.86, 0.55);
       // Cadenas dentro.
@@ -414,7 +435,162 @@ export class World {
       }
       far = Math.max(far, v.pos.length() + v.r);
     });
+    if (tr && this.cellVis.get(tr.cell)) return far + (this.cellVis.get(tr.cell).r * 1.6 - far) * tq;
     return far + 0.5;
+  }
+
+  // Etapa 2: tu mejor protocélula, grande, con su ribosoma y sus proteínas; tu linaje al fondo.
+  frameStage2(S, dt) {
+    const t = this.time;
+    const c = S.cells[0];
+    if (!c) return 3;
+    let v = this.cellVis.get(c);
+    if (!v) {
+      const g = new THREE.Group();
+      const bubble = makeBubble();
+      g.add(bubble);
+      v = { g, bubble, pos: new THREE.Vector3(), strands: new Map(), parasites: new Map(), r: 2.5 };
+      this.being.add(g);
+      this.cellVis.set(c, v);
+    }
+    v.seen = true;
+    const end = S.ending;
+    const q = end ? Math.min(1, end.t / 5) : 0;
+    const ease = q * q * (3 - 2 * q);
+    let R = 3.2 + Math.min(1.3, S.prot / 120);
+    if (end?.type === 'virus') R *= 1 - 0.72 * ease;
+    v.r += (R - v.r) * Math.min(1, dt * 2);
+    v.pos.lerp(new THREE.Vector3(), Math.min(1, dt * 1.5));
+    v.g.position.copy(v.pos);
+    v.bubble.scale.setScalar(v.r * (1 + (c.pulse || 0) * 0.03));
+    v.bubble.rotation.z = 0;
+    const u = v.bubble.userData.mat.uniforms;
+    u.uTime.value = t;
+    const adn = S.dna === 'adn' ? Math.min(1, 1 - (S.slowT || 0) / 25) : 0;
+    const tint = new THREE.Color(1, 0.86, 0.55).lerp(new THREE.Color(0.62, 1, 0.86), adn * 0.35 + (end?.type === 'luca' ? 0.65 * ease : 0));
+    u.uTint.value.copy(tint);
+    u.uAlpha.value = end?.type === 'virus' ? 1 - ease : 1;
+    // La pared, más discreta: lo importante ahora está dentro.
+    const hm = v.bubble.userData.headMat;
+    if (!hm.transparent) { hm.transparent = true; hm.depthWrite = false; }
+    hm.opacity = 0.35 * (end?.type === 'virus' ? 1 - ease : 1);
+    // LUCA: una pared más gruesa (una segunda membrana).
+    if (end?.type === 'luca') {
+      if (!v.wall) {
+        v.wall = makeBubble();
+        const wm = v.wall.userData.headMat;
+        wm.color.setHex(0xa8ffd8);
+        wm.emissive.setHex(0x3fdc95);
+        wm.transparent = true;
+        v.g.add(v.wall);
+      }
+      v.wall.userData.headMat.opacity = 0.8 * ease;
+      v.wall.scale.setScalar(v.r * (1.04 + 0.05 * ease));
+      const w = v.wall.userData.mat.uniforms;
+      w.uTime.value = t + 3;
+      w.uTint.value.setRGB(0.55, 1, 0.82);
+      w.uAlpha.value = ease;
+      if (!this.endBurst) { this.endBurst = true; this.burst(v.g.getWorldPosition(new THREE.Vector3()), 0xbfffe0, 90); }
+    }
+    // Virus: la burbuja se apaga y queda una cápsula pequeña.
+    if (end?.type === 'virus') {
+      if (!v.capsid) { v.capsid = makeCapsid(); v.g.add(v.capsid); }
+      v.capsid.scale.setScalar(Math.max(0.01, ease) * 1.1);
+      v.capsid.rotation.y += dt * 0.7;
+      v.capsid.rotation.x += dt * 0.3;
+      if (!this.endBurst && q > 0.5) { this.endBurst = true; this.burst(v.g.getWorldPosition(new THREE.Vector3()), 0xffb38f, 60); }
+    }
+    // Cadenas dentro (en LUCA se ordenan en un anillo).
+    const own = c.strands.filter((s) => !s.parasite);
+    const sc = 0.3 * (v.r / 3.2);
+    own.forEach((s, j) => {
+      const sv = this.strandGroup(S, s, v.g, end?.type === 'virus' ? sc * (1 - 0.4 * ease) : sc);
+      const a = j * 2.39996 + t * 0.12;
+      const rr = v.r * 0.42 * Math.min(1, j);
+      const swirl = new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr * 0.8, Math.sin(a * 1.3) * rr * 0.4);
+      if (end?.type === 'luca') {
+        const b = (j / Math.max(1, own.length)) * TAU + t * 0.2;
+        swirl.lerp(new THREE.Vector3(Math.cos(b) * v.r * 0.35, 0, Math.sin(b) * v.r * 0.35), ease);
+      }
+      if (end?.type === 'virus') swirl.multiplyScalar(1 - ease);
+      sv.holder.position.copy(swirl);
+      sv.holder.rotation.y += sv.orbit.spin * dt;
+    });
+    // El ribosoma.
+    if (S.ribo) {
+      if (!v.ribo) { v.ribo = makeRibosome(); v.g.add(v.ribo); this.burst(v.g.getWorldPosition(new THREE.Vector3()), 0xd9c4ff, 30); }
+      v.ribo.position.set(-v.r * 0.42, -v.r * 0.28, v.r * 0.3);
+      v.ribo.scale.setScalar((v.r / 3.2) * (1 + (c.pulse || 0) * 0.25) * (end?.type === 'virus' ? 1 - ease : 1));
+      v.ribo.rotation.y += dt * 0.4;
+    }
+    // Las proteínas: bolitas plegadas de colores que flotan dentro.
+    if (!this.protMesh) {
+      const N = 220;
+      this.protMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 0), MAT.prot, N);
+      const pal = [0x8ff0c0, 0xffd38a, 0xff9fc2, 0x9fd0ff, 0xd3b3ff].map((h) => new THREE.Color(h));
+      this.protHome = Array.from({ length: N }, (_, i) => {
+        const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+        this.protMesh.setColorAt(i, pal[i % pal.length]);
+        return { d, r: rand(0.3, 0.82), w: rand(0.05, 0.2) * (Math.random() < 0.5 ? -1 : 1), ph: rand(0, TAU) };
+      });
+      this.protMesh.count = 0;
+      this.being.add(this.protMesh);
+    }
+    const pm = this.protMesh;
+    pm.count = Math.min(220, S.prot);
+    const m4 = new THREE.Matrix4(), qn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), axis = new THREE.Vector3(0, 1, 0);
+    const ps = (v.r / 3.2) * (end?.type === 'virus' ? 1 - ease : 1);
+    for (let i = 0; i < pm.count; i++) {
+      const h = this.protHome[i];
+      const p = h.d.clone().multiplyScalar(h.r * v.r).applyAxisAngle(axis, t * h.w + h.ph);
+      if (end?.type === 'luca') p.lerp(fib(i, pm.count).multiplyScalar(v.r * 0.7), ease);
+      p.add(v.pos);
+      qn.setFromAxisAngle(axis, t * 0.5 + h.ph);
+      m4.compose(p, qn, one.clone().multiplyScalar(Math.max(0.01, ps)));
+      pm.setMatrixAt(i, m4);
+    }
+    pm.instanceMatrix.needsUpdate = true;
+    this.drawParasites(c, v, t, dt, 3.2);
+    // Tu linaje al fondo: otras protocélulas, pequeñas y lejanas.
+    const nL = Math.min(14, S.lineage);
+    while (this.lin.length < nL) {
+      const b = makeBubble();
+      b.userData.home = new THREE.Vector3(rand(-34, 34), rand(-6, 14), rand(-60, -44));
+      b.userData.ph = rand(0, TAU);
+      b.scale.setScalar(0.01);
+      this.scene.add(b);
+      this.lin.push(b);
+    }
+    this.lin.forEach((b, i) => {
+      const h = b.userData.home;
+      b.position.set(h.x + Math.sin(t * 0.1 + b.userData.ph) * 1.5, h.y + Math.sin(t * 0.3 + b.userData.ph) * 0.8, h.z);
+      b.scale.setScalar(b.scale.x + ((i < nL ? 1.6 : 0.01) - b.scale.x) * Math.min(1, dt));
+      const bu = b.userData.mat.uniforms;
+      bu.uTime.value = t + i;
+      bu.uAlpha.value = 0.4;
+    });
+    return Math.max(3, v.r * 1.3);
+  }
+
+  drawParasites(c, v, t, dt, baseR) {
+    for (const p of c.strands.filter((s) => s.parasite)) {
+      let pm = v.parasites.get(p);
+      if (!pm) {
+        pm = makeParasite();
+        pm.userData.home = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-0.5, 0.5)).normalize().multiplyScalar(rand(0.3, 0.7));
+        pm.userData.ref = { cell: c, p };
+        v.g.add(pm);
+        v.parasites.set(p, pm);
+      }
+      const h = pm.userData.home;
+      pm.position.set(h.x * v.r + Math.sin(t * 2 + h.x * 9) * 0.2, h.y * v.r + Math.cos(t * 1.7 + h.y * 7) * 0.2, h.z * v.r);
+      pm.rotation.y += pm.userData.spin * dt;
+      pm.rotation.x += pm.userData.spin * 0.6 * dt;
+      pm.scale.setScalar(Math.max(0.6, v.r / baseR) * 1.2);
+    }
+    for (const [p, pm] of v.parasites) {
+      if (!c.strands.includes(p)) { v.g.remove(pm); v.parasites.delete(p); }
+    }
   }
 
   // Grasa flotando y chispas (sus posiciones las lleva la lógica, en unidades del mundo).
@@ -439,6 +615,14 @@ export class World {
       m.scale.setScalar(k);
     }
     for (const [L, m] of this.fatVis) if (!S.lipids.includes(L) || L.taken) { this.scene.remove(m); this.fatVis.delete(L); }
+    for (const A of S.aminos || []) {
+      let m = this.aminoVis.get(A);
+      if (!m) { m = makeAmino(); m.userData.ref = A; this.scene.add(m); this.aminoVis.set(A, m); }
+      m.position.set(A.x * k, A.y * k, A.z * k);
+      m.rotation.set(A.a, A.a * 0.7, A.a * 0.4);
+      m.scale.setScalar(k);
+    }
+    for (const [A, m] of this.aminoVis) if (!(S.aminos || []).includes(A) || A.taken) { this.scene.remove(m); this.aminoVis.delete(A); }
     for (const sp of S.sparks) {
       let s = this.sparkVis.get(sp);
       if (!s) {
@@ -460,7 +644,7 @@ export class World {
     for (const f of S.flyers) {
       let m = this.flyVis.get(f);
       if (!m) {
-        m = new THREE.Mesh(linkGeo, f.fat ? MAT.fat : MAT.base[f.k ?? 0]);
+        m = new THREE.Mesh(f.amino ? (this.aminoGeo || (this.aminoGeo = new THREE.TetrahedronGeometry(0.17, 0))) : linkGeo, f.amino ? MAT.amino : f.fat ? MAT.fat : MAT.base[f.k ?? 0]);
         const from = f.from ? new THREE.Vector3(f.from.x * k, f.from.y * k, f.from.z * k) : new THREE.Vector3(rand(-9, 9) * k, rand(-8, -4) * k, rand(-4, 0) * k);
         m.userData.from = from;
         this.scene.add(m);
@@ -469,12 +653,12 @@ export class World {
       const target = this.flyTarget(S, f);
       const q = Math.min(1, f.t / f.dur);
       m.position.lerpVectors(m.userData.from, target, q * q * (3 - 2 * q));
-      m.scale.setScalar(k * (f.fat ? 1.1 : 0.42));
+      m.scale.setScalar(k * (f.fat ? 1.1 : f.amino ? 1 : 0.42));
       m.userData.last = target;
     }
     for (const [f, m] of this.flyVis) {
       if (!S.flyers.includes(f)) {
-        this.burst(m.position, f.fat ? 0xffe9a8 : BASE[f.k ?? 0], 5);
+        this.burst(m.position, f.amino ? 0x8ff0c0 : f.fat ? 0xffe9a8 : BASE[f.k ?? 0], 5);
         this.scene.remove(m);
         this.flyVis.delete(f);
       }
@@ -510,6 +694,13 @@ export class World {
       if (d < bd) { bd = d; best = m; }
     }
     if (best && bd < 38) return { type: 'fat', ref: best.userData.ref };
+    best = null; bd = Infinity;
+    for (const m of this.aminoVis.values()) {
+      const s = m.position.clone().project(this.camera);
+      const d = Math.hypot(((s.x + 1) / 2) * innerWidth - x, ((1 - s.y) / 2) * innerHeight - y);
+      if (d < bd) { bd = d; best = m; }
+    }
+    if (best && bd < 38) return { type: 'amino', ref: best.userData.ref };
     for (const cv of this.cellVis.values()) {
       const p = hit([...cv.parasites.values()]);
       if (p) {
@@ -518,7 +709,7 @@ export class World {
         if (o) return { type: 'parasite', ref: o.userData.ref, pos: o.getWorldPosition(new THREE.Vector3()) };
       }
     }
-    if (S.stage === 1) {
+    if (S.stage >= 1) {
       for (const [c, cv] of this.cellVis) {
         const center = cv.g.getWorldPosition(new THREE.Vector3());
         if (this.ray.ray.intersectsSphere(new THREE.Sphere(center, cv.r * 1.05))) return { type: 'cell', ref: c };

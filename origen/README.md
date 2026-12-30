@@ -177,20 +177,46 @@ Tras "Plegarse", el jugador elige **cómo se pliega su cadena**. Las tres formas
 - La cámara encuadra siempre a tu ser (de cerca al principio, se aleja al crecer) y **la fuente queda siempre por debajo**, nunca encima.
 - Lípidos (cabeza y dos colas), chispas y links flotan en el agua; se clica sobre ellos igual que antes.
 
-## Etapa 2 propuesta: las primeras proteínas
+## Etapa 2: las primeras proteínas → LUCA (hecha)
 
-- **Material nuevo: aminoácidos** (se forman solos con la química primitiva: experimento de Miller-Urey, 1953). Nueva cosa que clicar.
-- **Protorribosoma**: una cadena aprende a unir aminoácidos → primeras proteínas (el centro del ribosoma actual sigue siendo ARN).
-- **Proteínas como herramientas** que eliges fabricar: 🧱 péptidos de membrana (membrana más fuerte, crece más rápido) · 🛡️ proteínas defensoras (contra parásitos) · ⚗️ enzimas que fabrican links dentro de ti → **dejas de recoger links**.
-- **Bifurcación real**: "seguir guardando todo en ARN" → **catástrofe de errores** (las copias acumulan errores al crecer las instrucciones y dejan de funcionar) → extinción; "guardar las instrucciones en ADN" → mucho más estable → **LUCA**, la primera célula de verdad.
-- **Guardar la partida en curso** (la etapa será más larga).
+**Cómo quedó implementada** (probada de principio a fin con las tres formas y los dos caminos):
+- Tras elegir "fabricar tu propia grasa" (o rescatarte a tiempo), a los 30 s o con 6 protocélulas aparece *"Una de tus protocélulas está cambiando: llena la barra"*. Al llenarse, la cámara viaja a la que tiene más copias doradas, que brilla; las demás se apagan.
+- Dentro: aminoácidos verdes (piezas facetadas) que clicas; la primera evolución es el **protorribosoma** (dos bolas moradas: las dos subunidades), que une 2 aminoácidos en 1 proteína (bolitas de colores que flotan dentro). Tu linaje (las demás protocélulas) se ve al fondo, pequeño, y crece solo (+1 cada 9 s).
+- Evoluciones nuevas: 🫴 pescar aminoácidos · ⚡ ribosoma rápido · 🧱 pared de proteínas · 🛡️ proteínas defensoras · ⚗️ enzimas (×4 links, sin clicar) · 🧪 fabricar aminoácidos.
+- Los parásitos ya no matan a tu protocélula (es más fuerte), pero roban links y frenan el ribosoma.
+- **Errores**: suben con las proteínas (con la trenzada, menos). Las copias defectuosas (grises) no trabajan y frenan el ribosoma. Al 45 % llega la decisión (dos pasos, como las demás).
+- 🧬 **ADN**: cuesta 40 proteínas, 25 s a medio gas, y los errores bajan al 2 %. Con 160 proteínas → **LUCA**: aparece una segunda pared verde, las proteínas se ordenan y las cadenas forman un anillo; final "¡Eres LUCA!".
+- ⚡ **Solo ARN**: ×1,5 al momento; los errores suben solos, deja de conseguir copias que funcionen, pierde cadenas una a una y le entra cada vez menos, hasta quedar una sola cadena dentro de una cápsula de virus (icosaedro con pinchos); final "Te has convertido en un virus" (en el Libro de la vida, en naranja: ni extinción ni victoria).
+- Duración con el jugador automático: la etapa 2 dura unos 3,5-4 min (toda la partida, unos 5-6 min).
+- **Partida guardada**: se guarda sola cada 5 s; al volver sale "Tu partida te espera" (Continuar / Empezar de nuevo), y sigue en la misma entrada del Libro de la vida. Al terminar, se borra.
+- Píldoras nuevas: aminoácidos, ribosoma, catástrofe de errores, enzimas, ADN, LUCA, virus.
+
+**El plan acordado**:
+
+**Cómo empieza**: en las protocélulas, cuando ya tienes tu racimo y se llena la barra de la próxima evolución, **la cámara se acerca a tu mejor protocélula** (la que tiene más copias doradas), que brilla, y aparece: *"Esta protocélula ha evolucionado: ahora fabrica proteínas"*. Las demás no desaparecen: se quedan al fondo, pequeñas, como **tu linaje** (con su contador), y siguen multiplicándose solas.
+
+**Qué haces dentro** (tu protocélula ocupa la pantalla, más grande y detallada):
+- **Material nuevo: aminoácidos** (bolitas nuevas que flotan; se forman solos en el agua: experimento de Miller-Urey, 1953). Primero los recoges de fuera (clic); más adelante aprendes a fabricarlos dentro.
+- **Protorribosoma**: una de tus cadenas aprende a unir aminoácidos y fabrica **proteínas** (se ven como bolitas plegadas dentro de la protocélula).
+- **Proteínas como herramientas**, en las evoluciones de siempre: 🧱 pared más fuerte · 🛡️ defensas contra los parásitos · ⚗️ enzimas que fabrican links dentro de ti (**dejas de tener que recogerlos**: el gran momento de "ya me valgo sola").
+
+**La amenaza nueva: los errores**. El ARN guarda las instrucciones y además trabaja, pero es frágil: cada copia trae algún error, y cuanto más largas son las instrucciones, más errores. Al crecer, cada vez más copias salen grises (defectuosas). Se ve con una barra de errores.
+
+**Decisión de destino: ¿dónde guardas tus instrucciones?**
+- 🧬 **Inventar el ADN**: cuesta mucho y al principio vas más lento, pero los errores casi desaparecen. Reparto del trabajo: ADN = biblioteca (guarda las instrucciones a salvo), ARN = mensajero, proteínas = obreros. → **LUCA**.
+- 🦠 **Seguir solo con ARN**: barato y rápido, pero los errores no paran. Tu ser se va haciendo más pequeño y simple hasta que ya no puede vivir solo… y aprende a vivir dentro de otras células: **final del virus** (hipótesis real: los virus de ARN podrían ser restos de aquel mundo). No es una muerte: es otro destino, y queda en el Libro de la vida. (Principio: **todo camino que ofrece el juego tiene que servir**.)
+
+**LUCA** (el antepasado común de todos los seres vivos), unos minutos después de inventar el ADN: la burbuja se convierte en una célula de verdad (pared más gruesa, interior ordenado), gran animación y entrada en el Libro de la vida. Es el final de esta versión.
+
+**Biología para explicar al jugador (muy corto)**: las 8 protocélulas no se juntan en una: eran una población que competía, y LUCA es la descendiente de una de ellas que aprendió a fabricar proteínas y a guardar sus instrucciones en ADN. Las fusiones de verdad llegan mucho después (una célula se traga a otra → mitocondrias; muchas células juntas → seres pluricelulares): fases futuras.
+
+**Guardar la partida en curso**, porque la etapa es más larga.
 
 ## Pendiente
 
-- Guardar la partida en curso.
 - Más adelante: pasar a 3D (modelos) cuando la jugabilidad esté clara.
 - Alargar las etapas (ahora todo dura unos 3-4 minutos con el jugador automático).
-- Etapa 2: las primeras proteínas.
+- Después de LUCA: bacterias, la célula que se traga a otra (mitocondrias), seres pluricelulares.
 
 ## El árbol de la evolución
 

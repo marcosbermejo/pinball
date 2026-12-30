@@ -155,3 +155,7 @@ body { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-seri
 /* Iconos dibujados de las formas del plegado */
 .shape-ic { color: #9fdcff; display: flex; justify-content: center; }
 .choice.sel .shape-ic { color: #ffe7a3; }
+
+/* Decisión ADN / ARN */
+#modal-box.dna { width: min(620px, 95vw); }
+.run .end.virus { color: #ffb38f; opacity: 1; }

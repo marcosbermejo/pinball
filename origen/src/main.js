@@ -1,5 +1,6 @@
 // Origen — etapa 0: una cadena de ARN en la sopa primitiva.
 //          etapa 1: la protocélula (una burbuja de grasa con tus cadenas dentro).
+//          etapa 2: tu mejor protocélula fabrica proteínas → ADN (LUCA) o solo ARN (virus).
 import { fmt } from './format.js';
 import { startRun, bookHtml } from './book.js';
 import { PILLS } from './lessons.js';
@@ -55,6 +56,15 @@ const S = {
   lastCanvasClick: 0,
   fx: [], // avisos para el motor 3D (copias, divisiones, parásitos rotos…)
   shape: null, // forma del plegado: 'muelle' | 'trenzada' | 'ramificada'
+  // Etapa 2
+  aminos: [], // aminoácidos flotando
+  amino: 0, // aminoácidos que tienes
+  prot: 0, // proteínas fabricadas
+  lineage: 0, // tus otras protocélulas (al fondo)
+  err: 0, // errores al copiarte (0..1)
+  dna: null, // 'adn' | 'arn'
+  trans: null, // la cámara va hacia tu mejor protocélula
+  ending: null, // { type: 'luca' | 'virus', t }
 };
 const life = startRun();
 life.step('🧬', 'Una cadena de ARN', 0);
@@ -133,6 +143,43 @@ const EVOS = [
     id: 'elastica', icon: '🎈', name: 'Membrana elástica', text: 'Te divides con 20 de grasa en lugar de 30.',
     req: () => S.stage === 1 && S.divisions >= 1,
     buy: () => { S.divCost = 20; },
+  },
+  // Etapa 2: proteínas
+  {
+    id: 'ribosoma', icon: '🧩', name: 'Protorribosoma', essential: true,
+    text: 'Una de tus cadenas aprende a unir aminoácidos: fabrica proteínas (2 aminoácidos = 1 proteína).',
+    req: () => S.stage === 2,
+    buy: () => { S.ribo = true; say('Tu primera proteína', 'una cadena de aminoácidos que se pliega y trabaja'); life.step('🧩', 'Fabrica su primera proteína', S.time); unlockPill('ribosoma'); },
+  },
+  {
+    id: 'pescar', icon: '🫴', name: 'Pescar aminoácidos', text: 'Atrapas aminoácidos sin tener que tocarlos.',
+    req: () => S.stage === 2,
+    buy: () => { S.aminoAuto = (S.aminoAuto || 0) + 0.9; },
+  },
+  {
+    id: 'ribo2', icon: '⚡', name: 'Ribosoma rápido', text: 'Fabricas proteínas el doble de rápido.',
+    req: () => S.stage === 2 && S.ribo,
+    buy: () => { S.riboMult = (S.riboMult || 1) * 2; },
+  },
+  {
+    id: 'pared', icon: '🧱', name: 'Pared de proteínas', text: 'Los parásitos entran tres veces menos, y tu linaje crece el doble de rápido.',
+    req: () => S.stage === 2 && S.ribo,
+    buy: () => { say('Una pared más fuerte', 'proteínas clavadas en la grasa'); },
+  },
+  {
+    id: 'defensa', icon: '🛡️', name: 'Proteínas defensoras', text: 'Rompen ellas solas un parásito cada pocos segundos.',
+    req: () => S.stage === 2 && S.ribo,
+    buy: () => {},
+  },
+  {
+    id: 'enzimas', icon: '⚗️', name: 'Enzimas', text: 'Proteínas que fabrican links dentro de ti: cuatro veces más links, sin clicar.',
+    req: () => S.stage === 2 && S.ribo && S.prot >= 10,
+    buy: () => { say('Ya te vales sola', 'tus enzimas fabrican los links dentro'); life.step('⚗️', 'Fabrica sus propios links', S.time); unlockPill('enzimas'); },
+  },
+  {
+    id: 'fabrica', icon: '🧪', name: 'Fabricar aminoácidos', text: 'Tus enzimas también fabrican aminoácidos dentro: ya no hace falta recogerlos.',
+    req: () => S.stage === 2 && S.up.enzimas,
+    buy: () => { S.aminoMake = 1.4; say('Fabricas tus propios aminoácidos', ''); },
   },
   {
     id: 'rescate', icon: '🛟', name: '¡Aprender a fabricar grasa!', essential: true, only: true,
@@ -237,9 +284,11 @@ function attach(f) {
   const s = f.s;
   S.total++;
   if (!s || !allStrands().includes(s)) { S.bank++; return; }
-  if (S.stage === 1 && s.ks.length >= S.copyAt) {
+  if (S.stage >= 1 && s.ks.length >= S.copyAt) {
     // La cadena ya está completa: se copia si cabe, si no el link se guarda.
-    if (s.cell && s.cell.strands.filter((x) => !x.parasite).length < 5) split(s);
+    // Solo ARN y con muchos errores, ya no consigue copias que funcionen.
+    const broken = S.dna === 'arn' && S.err > 0.75;
+    if (!broken && s.cell && s.cell.strands.filter((x) => !x.parasite).length < (S.stage === 2 ? 8 : 5)) split(s);
     else { S.bank++; return; }
   }
   if (S.stage === 0 && S.copyAt && s.ks.length >= S.copyAt && S.strands.length >= 20) { S.bank++; return; } // sin sitio: a la reserva
@@ -261,9 +310,11 @@ function split(s) {
   const brokenBand = S.shape === 'trenzada' ? 0.075 : 0.1;
   if (S.stage === 0 && r < 0.05 && !s.golden) { surprise = 'oro'; mult = 4; }
   else if (S.stage === 0 && r < brokenBand) surprise = 'rota';
+  // Con proteínas, la receta es larga: cuantos más errores, más copias salen mal.
+  else if (S.stage === 2 && r < S.err * 0.8) surprise = 'rota';
   const c = makeStrand(ks, mult);
   c.golden = surprise === 'oro' || (s.golden && surprise !== 'rota');
-  if (surprise === 'rota') c.defect = 6;
+  if (surprise === 'rota') c.defect = S.stage === 2 ? 9 : 6;
   c.cell = s.cell;
   if (s.cell) s.cell.strands.push(c);
   else S.strands.push(c);
@@ -433,6 +484,15 @@ function intro() {
   );
 }
 
+function resumeIntro() {
+  const where = ['una cadena de ARN', 'tus protocélulas', 'tu protocélula con proteínas'][S.stage];
+  openModal(
+    `<div class="m-intro"><p class="m-big">Tu partida te espera</p><p>Seguías con ${where}.</p></div>`,
+    [['Empezar de nuevo', newGame], ['Continuar', () => {}, true]],
+    'intro',
+  );
+}
+
 function bubbleDone() {
   if (S.stage !== 0 || S.over) return;
   openModal(
@@ -535,21 +595,7 @@ function extinction(cause, what, tip) {
     `<div class="m-ic">✝</div><h1 class="bad">Te has extinguido</h1>
      <div class="why"><p><b>Qué pasó:</b> ${what}</p><p><b>Pista:</b> ${tip}</p></div>
      <p class="muted">No has superado la selección natural. Ha quedado escrito en el Libro de la vida.</p>`,
-    [['Ver el Libro de la vida', () => showBook(true)], ['Empezar de nuevo', () => location.reload(), true]],
-  );
-}
-
-function toBeContinued() {
-  S.over = true;
-  queue.length = 0;
-  modalEl.classList.add('hidden');
-  const text = 'Superó la primera selección natural. Continuará…';
-  life.end('continua', text, S.time);
-  openModal(
-    `<div class="m-ic">🌱</div><h1 class="good">Has sobrevivido</h1>
-     <p>${S.rescued ? 'Aprendiste a fabricar tu propia grasa justo a tiempo' : 'Fabricar tu propia grasa te ha hecho independiente'}: tus protocélulas crecen y se dividen solas.</p>
-     <p>Aquí acaba, de momento. Próximamente: <b>las primeras proteínas</b>.</p>`,
-    [['Ver el Libro de la vida', () => showBook(true)], ['Empezar de nuevo', () => location.reload(), true]],
+    [['Ver el Libro de la vida', () => showBook(true)], ['Empezar de nuevo', newGame, true]],
   );
 }
 
@@ -562,7 +608,7 @@ function showBook(afterEnd) {
   b.className = 'm-btn primary';
   b.textContent = afterEnd ? 'Empezar de nuevo' : 'Volver';
   b.onclick = () => {
-    if (afterEnd) return location.reload();
+    if (afterEnd) return newGame();
     closeModal();
   };
   modalBox.querySelector('.m-actions').append(b);
@@ -605,13 +651,14 @@ document.getElementById('learn-btn').addEventListener('click', showLesson);
 
 // ---------- Clic ----------
 cv.addEventListener('pointerdown', (e) => {
-  if (S.paused || S.morph > 0) return;
+  if (S.paused || S.morph > 0 || S.trans || S.ending) return;
   S.lastCanvasClick = now();
   const x = e.clientX, y = e.clientY;
   const hit = world.pick(x, y, S);
   if (!hit) return;
   if (hit.type === 'spark') { catchSpark(hit.ref, x, y); return; }
   if (hit.type === 'fat') { catchFat(hit.ref, 0.5); pop(x, y - 10, '+1 grasa'); return; }
+  if (hit.type === 'amino') { catchAmino(hit.ref, 0.5); pop(x, y - 10, '+1 aminoácido'); return; }
   if (hit.type === 'parasite') {
     const { cell, p } = hit.ref;
     if (cell.strands.includes(p)) {
@@ -635,7 +682,7 @@ cv.addEventListener('pointerdown', (e) => {
     S.clicks++;
     c.pulse = 1;
     for (let i = 0; i < S.grab; i++) feed(c, true);
-    S.fatPool += S.clickFat; // al abrazar el agua también atrapa algo de grasa
+    if (S.stage === 1) S.fatPool += S.clickFat; // al abrazar el agua también atrapa algo de grasa
     pop(x, y - 10, `+${S.grab}`);
   }
 });
@@ -652,6 +699,10 @@ function catchSpark(sp, x, y) {
   if (S.stage === 1) {
     S.fatPool += 10;
     txt += ' · +10 grasa';
+  }
+  if (S.stage === 2) {
+    S.amino += 12;
+    txt += ' · +12 aminoácidos';
   }
   S.fx.push({ type: 'spark', x: sp.x, y: sp.y, z: sp.z });
   pop(x, y - 14, txt);
@@ -700,13 +751,17 @@ function paintUi() {
       const gold = S.strands.filter((x) => x.golden).length;
       stats.push(`<span><b>${S.strands.length}</b> copias${gold ? ` <em>(${gold} doradas)</em>` : ''}</span>`);
     }
-  } else {
+  } else if (S.stage === 1) {
     stats.push(`<span><b>${Math.floor(S.fatPool)}</b> grasa</span>`);
     stats.push(`<span><b>${S.cells.length}</b> ${S.cells.length === 1 ? 'protocélula' : 'protocélulas'}</span>`);
+  } else {
+    stats.push(`<span><b>${Math.floor(S.amino)}</b> aminoácidos</span>`);
+    if (S.ribo) stats.push(`<span><b>${S.prot}</b> proteínas</span>`);
+    stats.push(`<span><b>${S.lineage}</b> en tu linaje</span>`);
   }
   const rate = S.rate >= 0.1 ? `<div class="rate">+${S.rate < 100 ? S.rate.toFixed(1).replace('.', ',') : fmt(S.rate)} links/s</div>` : '';
   const k = Math.max(0, Math.min(1, (S.total - S.evoFrom) / Math.max(1, S.evoAt - S.evoFrom)));
-  const evo = S.over || (S.stage === 0 && S.done) ? '' : `<div class="evo"><div class="bar"><i style="width:${(k * 100).toFixed(1)}%"></i></div>
+  const evo = S.over || S.ending || (S.stage === 0 && S.done) ? '' : `<div class="evo"><div class="bar"><i style="width:${(k * 100).toFixed(1)}%"></i></div>
     <span>Próxima evolución · ${fmt(S.total - S.evoFrom)}/${fmt(S.evoAt - S.evoFrom)} links</span></div>`;
   const goal = goalText();
   counter.innerHTML = `<div class="stats">${stats.join('<i>·</i>')}</div>${rate}${evo}${goal ? `<div class="goal">${goal}</div>` : ''}`;
@@ -722,8 +777,19 @@ function goalText() {
     if (S.fatOn && !S.done) return `🧈 Rodéate de grasa: ${S.fat}/${RING}`;
     return '';
   }
+  if (S.ending) return '';
   const p = S.cells.reduce((a, c) => a + parasitesOf(c), 0);
   if (p) return `🦠 Toca los parásitos para romperlos (${p})`;
+  if (S.stage === 2) {
+    const e = `${Math.round(S.err * 100)}%`;
+    if (!S.ribo) return '🟢 Atrapa aminoácidos: son las piezas de las proteínas';
+    if (S.dna === 'adn' && S.slowT > 0) return '🧬 Copiando tus instrucciones en ADN…';
+    if (S.dna === 'adn') return `🧫 Hacia LUCA: proteínas ${S.prot}/${LUCA_AT}`;
+    if (S.dna === 'arn') return `⚠️ Errores al copiarte: ${e} · tu ser se simplifica`;
+    if (S.errOn) return `⚠️ Errores al copiarte: ${e}`;
+    return '🧶 Fabricas proteínas con tus aminoácidos';
+  }
+  if (S.s2Ready) return '✨ Una de tus protocélulas está cambiando: llena la barra';
   if (S.rescueOffered && S.fork === 'fuente') return '🛟 ¡Llena la barra antes de que se apague la fuente!';
   if (S.fork === 'grasa') return '🧈 Fabricas tu propia grasa: creces sola';
   if (S.fork === 'fuente') return '🔥 Vives pegada a la fuente';
@@ -732,6 +798,7 @@ function goalText() {
 
 // ---------- Simulación ----------
 function update(dt) {
+  if (S.trans || S.ending) return; // la cámara o un final están contando algo
   S.time += dt;
   updateSparks(dt);
   S.near += (S.nearTarget - S.near) * Math.min(1, dt * 0.5);
@@ -741,7 +808,12 @@ function update(dt) {
   // Se pregunta cuando la cadena ya ha crecido un poco (no nada más plegarse).
   const shapeDue = S.needShape && !S.shape && ((S.strands[0]?.ks.length ?? 0) >= SHAPE_AT || S.total >= 100);
   if (shapeDue && !modalOpen() && S.time - S.lastNovelty > 2) { S.needShape = false; present(shapeChoice); }
-  if (!holdEvo && !shapeDue && S.total >= S.evoAt && !modalOpen() && S.time - S.lastNovelty > 1.2) present(showEvolution);
+  if (!holdEvo && !shapeDue && S.total >= S.evoAt && !modalOpen() && S.time - S.lastNovelty > 1.2) {
+    if (S.stage === 1 && S.s2Ready) beginTransition();
+    else present(showEvolution);
+  }
+  // En la etapa 2: ¿dónde guardas tus instrucciones? (decisión de destino)
+  if (S.stage === 2 && !S.dna && !S.dnaAsked && S.err >= 0.45 && !modalOpen() && S.time - S.lastNovelty > 2) { S.dnaAsked = true; present(dnaChoice); }
 
   // La fuente: si elegiste vivir pegada a ella… se apaga.
   if (S.fork === 'fuente') {
@@ -797,8 +869,10 @@ function update(dt) {
       S.bubble = Math.min(1, S.bubble + dt * 0.35);
       if (S.bubble >= 1 && !S.bubbleShown) { S.bubbleShown = true; setTimeout(bubbleDone, 600); }
     }
-  } else {
+  } else if (S.stage === 1) {
     updateCells(dt);
+  } else {
+    updateStage2(dt);
   }
 
   // Lo que vuela: links hacia su cadena, grasa hacia el anillo o la protocélula.
@@ -811,6 +885,9 @@ function update(dt) {
         S.fatPending--;
         if (S.fat === 1) say('La grasa se queda alrededor', 'si la rodeas del todo…');
         if (S.fat >= RING && !S.done) { S.done = true; life.step('🫧', 'Burbuja de grasa', S.time); say('Una burbuja', ''); }
+      } else if (f.amino) {
+        S.amino++;
+        if (f.cell) f.cell.pulse = 1;
       } else if (f.fat) {
         S.fatPool++;
         if (f.cell && S.cells.includes(f.cell)) f.cell.pulse = 1;
@@ -908,13 +985,261 @@ function updateCells(dt) {
     S.forkAsked = true;
     forkChoice();
   }
-  // El camino bueno, de momento, termina aquí.
-  if (S.fork === 'grasa' && !S.over && (S.time - S.forkTime > 50 || S.cells.length >= 8)) toBeContinued();
+  // El camino bueno sigue: una de tus protocélulas está a punto de cambiar (al llenarse la barra).
+  if (S.fork === 'grasa' && !S.over && !S.s2Ready && (S.time - S.forkTime > 30 || S.cells.length >= 6)) {
+    S.s2Ready = true;
+    say('Una de tus protocélulas está cambiando…', 'llena la barra');
+  }
+}
+
+// ---------- Etapa 2: tu mejor protocélula fabrica proteínas ----------
+const LUCA_AT = 160; // proteínas para convertirte en LUCA (después de inventar el ADN)
+const TRANS = 2.4; // segundos de cámara hacia tu protocélula antes del aviso
+
+// La que más se ha esforzado: más copias doradas y, si empatan, más links.
+function bestCell() {
+  const alive = S.cells.filter((c) => !c.dying);
+  const score = (c) => c.strands.filter((x) => x.golden).length * 1000 + c.strands.reduce((a, x) => a + (x.parasite ? 0 : x.ks.length), 0);
+  return alive.sort((a, b) => score(b) - score(a))[0] || S.cells[0];
+}
+function beginTransition() {
+  S.trans = { t: 0, cell: bestCell(), shown: false };
+  S.lastNovelty = S.time;
+}
+function transitionModal() {
+  openModal(
+    `<div class="m-ic">✨</div><h1>Esta protocélula ha evolucionado</h1>
+     <p>Ahora <b>fabrica proteínas</b>: cadenas de piezas llamadas <b>aminoácidos</b> que se pliegan y hacen trabajos.</p>
+     <p class="muted">Tus otras protocélulas siguen ahí: son tu linaje.</p>`,
+    [['Continuar', startStage2, true]],
+  );
+}
+function startStage2() {
+  const hero = S.trans?.cell || bestCell();
+  S.trans = null;
+  S.stage = 2;
+  S.lineage = Math.max(1, S.cells.length - 1);
+  S.cells = [hero];
+  Object.assign(hero, { div: 0, danger: false, dying: 0, starve: 0 });
+  S.lipids = [];
+  S.aminos = [];
+  S.parT = 25;
+  S.forced = ['ribosoma'];
+  S.evoFrom = S.total;
+  S.evoAt = S.total + Math.max(60, Math.round(S.rate * 10));
+  life.step('✨', 'Una protocélula aprende a fabricar proteínas', S.time);
+  unlockPill('aminoacidos');
+  say('Atrapa aminoácidos', 'las bolitas verdes: son las piezas de las proteínas');
+}
+
+function catchAmino(A, dur) {
+  A.taken = true;
+  S.flyers.push({ amino: true, cell: S.cells[0], from: { x: A.x, y: A.y, z: A.z }, t: 0, dur });
+}
+
+function updateStage2(dt) {
+  const c = S.cells[0];
+  if (!c) return;
+  c.pulse = Math.max(0, c.pulse - dt * 2.5);
+  if (S.ending) return;
+  const slow = S.slowT > 0 ? 0.5 : 1;
+  const arn = S.dna === 'arn' ? 1.5 : 1;
+  S.slowT = Math.max(0, (S.slowT || 0) - dt);
+  if (S.dna === 'adn' && S.slowT === 0 && !S.adnReady) { S.adnReady = true; say('Tus instrucciones, a salvo', 'ya casi no hay errores'); }
+  // Links: entran por la membrana (y con enzimas, se fabrican dentro).
+  // Solo ARN con muchos errores: cada vez le entra menos (se está quedando sin poder vivir sola).
+  const fail = S.dna === 'arn' ? Math.max(0, 1 - Math.max(0, S.err - 0.7) * 3.3) : 1;
+  c.acc += inflow(c) * (S.up.enzimas ? 4 : 1) * slow * arn * fail * dt;
+  while (c.acc >= 1) { c.acc--; feed(c, false); }
+  // Tu linaje, al fondo, sigue multiplicándose.
+  S.linT = (S.linT || 0) + dt * (S.up.pared ? 2 : 1);
+  if (S.linT > 9) { S.linT = 0; S.lineage++; }
+  // Aminoácidos flotando.
+  if (S.aminos.filter((a) => !a.taken).length < 16 && Math.random() < dt * 3) {
+    S.aminos.push({ x: rand(-9, 9), y: -8.5, z: rand(-3, 2), vx: rand(-0.2, 0.2), vy: rand(0.9, 1.5), a: rand(0, TAU), va: rand(-1.5, 1.5) });
+  }
+  for (const a of S.aminos) { a.x += a.vx * dt; a.y += a.vy * dt; a.a += a.va * dt; }
+  S.aminos = S.aminos.filter((a) => !a.taken && a.y < 9);
+  const autoA = (S.aminoAuto || 0) + (S.shape === 'ramificada' ? 0.3 : 0);
+  if (autoA && Math.random() < autoA * dt) {
+    const A = S.aminos.find((a) => !a.taken && a.y > -6);
+    if (A) catchAmino(A, 1.1);
+  }
+  if (S.aminoMake) S.amino += S.aminoMake * dt;
+  // Proteínas: el ribosoma une aminoácidos (las copias defectuosas y los parásitos lo frenan).
+  const own = c.strands.filter((x) => !x.parasite);
+  const healthy = Math.max(0.25, own.filter((x) => !x.defect).length / Math.max(1, own.length));
+  const par = parasitesOf(c);
+  if (S.ribo) {
+    S.protAcc = (S.protAcc || 0) + dt * 0.55 * (S.riboMult || 1) * healthy * Math.max(0.1, 1 - 0.15 * par) * slow * arn;
+    while (S.protAcc >= 1 && S.amino >= 2) { S.protAcc--; S.amino -= 2; S.prot++; c.pulse = Math.max(c.pulse, 0.5); }
+    if (S.amino < 2) S.protAcc = Math.min(S.protAcc, 1);
+  }
+  // Errores: cuanto más larga es tu receta, más se equivoca el ARN al copiarse.
+  if (S.ribo) {
+    const tough = S.shape === 'trenzada' ? 0.8 : 1;
+    if (!S.dna) S.err = Math.min(0.9, (0.03 + S.prot / 100) * tough);
+    else if (S.dna === 'adn') S.err += (0.02 - S.err) * Math.min(1, dt * 0.25);
+    else S.err = Math.min(1, S.err + (dt / 90) * tough);
+    if (!S.errOn && S.prot >= 8) {
+      S.errOn = true;
+      say('Algunas copias salen mal', 'cuanto más larga es tu receta, más errores');
+      unlockPill('catastrofe');
+    }
+  }
+  // Las copias defectuosas no trabajan y se deshacen.
+  for (const x of own) {
+    if (!x.defect) continue;
+    x.defect -= dt;
+    if (x.defect <= 0 && c.strands.filter((y) => !y.parasite).length > 1) c.strands.splice(c.strands.indexOf(x), 1);
+  }
+  // Solo ARN y muchos errores: tu ser se va simplificando (pierde links).
+  if (S.dna === 'arn' && S.err > 0.75) {
+    S.shrinkT = (S.shrinkT || 0) + dt;
+    if (S.shrinkT > 2.5) {
+      S.shrinkT = 0;
+      // Pierde una cadena entera (queda la más corta, que es casi un virus).
+      if (own.length > 1) { const x = own[own.length - 1]; c.strands.splice(c.strands.indexOf(x), 1); S.fx.push({ type: 'lose', cellOf: c }); }
+      else if (own[0] && own[0].ks.length > 5) own[0].ks.splice(-2);
+    }
+  }
+  // Parásitos: roban links y frenan el ribosoma (ya no matan: tu protocélula es más fuerte).
+  S.parT -= dt;
+  if (S.parT <= 0) {
+    S.parT = rand(30, 45) * (S.up.pared ? 3 : 1) * (S.shape === 'trenzada' ? 1.6 : 1);
+    if (par < 6) spawnParasite(c);
+  }
+  if (S.up.defensa && par) {
+    S.defT = (S.defT || 0) + dt;
+    if (S.defT > 5) { S.defT = 0; const p = c.strands.find((x) => x.parasite); c.strands.splice(c.strands.indexOf(p), 1); S.fx.push({ type: 'kill', cellOf: c }); }
+  }
+  // Los finales.
+  if (S.dna === 'adn' && S.adnReady && S.prot >= LUCA_AT) {
+    S.ending = { type: 'luca', t: 0 };
+    life.step('🧫', 'Se convierte en LUCA', S.time);
+  }
+  if (S.dna === 'arn' && S.err >= 1) {
+    S.ending = { type: 'virus', t: 0 };
+    life.step('🦠', 'Se convierte en un virus', S.time);
+  }
+}
+
+// Decisión de destino: ¿dónde guardas tus instrucciones?
+const DNA_COST = 40;
+const DNA = [
+  { id: 'adn', ic: '🧬', name: 'Inventar el ADN', now: `Cuesta ${DNA_COST} proteínas y al principio irás más lento. Pero los errores casi desaparecen.`,
+    real: 'Una cadena doble, mucho más estable, que guarda las instrucciones a salvo: la biblioteca. El ARN pasa a ser el mensajero.' },
+  { id: 'arn', ic: '⚡', name: 'Seguir solo con ARN', now: 'Gratis, y ahora mismo vas más rápido. Pero los errores seguirán subiendo.',
+    real: 'El ARN guarda las instrucciones y además trabaja. Es rápido… y frágil.' },
+];
+function dnaChoice() {
+  if (modalOpen()) { queue.push(dnaChoice); return; }
+  S.paused = true;
+  S.lastNovelty = S.time;
+  modalBox.className = 'dna';
+  modalBox.innerHTML = `<div class="m-kicker">Decisión de destino</div><h1>¿Dónde guardas tus instrucciones?</h1>
+    <p class="muted">Tu receta ya es larga y el ARN se equivoca cada vez más al copiarla. Esta elección es para siempre.</p>
+    <div class="choices n2">${DNA.map((x) => `<button class="choice" data-dn="${x.id}" ${x.id === 'adn' && S.prot < DNA_COST ? 'disabled' : ''}>
+      <div class="ic">${x.ic}</div><div class="t">${x.name}</div>
+      <div class="d">${x.now}</div><div class="d real">${x.real}</div></button>`).join('')}</div>
+    <div class="m-actions"><button class="m-btn primary" id="dna-go" disabled>Elige una opción</button></div>`;
+  modalEl.classList.remove('hidden');
+  const opened = now();
+  let chosen = null;
+  const go = modalBox.querySelector('#dna-go');
+  modalBox.querySelectorAll('[data-dn]').forEach((b) => (b.onclick = () => {
+    if (now() - opened < 500 || b.disabled) return;
+    chosen = b.dataset.dn;
+    modalBox.querySelectorAll('[data-dn]').forEach((x) => x.classList.toggle('sel', x === b));
+    go.disabled = false;
+    go.textContent = 'Continuar';
+  }));
+  go.onclick = () => { if (chosen && now() - opened > 500) { closeModal(); chooseDna(chosen); } };
+}
+function chooseDna(id) {
+  S.dna = id;
+  if (id === 'adn') {
+    S.prot -= DNA_COST;
+    S.slowT = 25;
+    life.step('🧬', 'Inventa el ADN', S.time);
+    say('Copiando tus instrucciones en ADN…', 'un rato irás más lento');
+    unlockPill('adn');
+  } else {
+    life.step('⚡', 'Sigue solo con ARN', S.time);
+    say('Solo ARN', 'más rápido… mientras aguante');
+  }
+}
+
+function endingModal() {
+  S.over = true;
+  queue.length = 0;
+  modalEl.classList.add('hidden');
+  clearSave();
+  if (S.ending.type === 'luca') {
+    life.end('luca', 'Se convirtió en LUCA, el antepasado común de todos los seres vivos.', S.time);
+    unlockPill('luca');
+    openModal(
+      `<div class="m-ic">🧫</div><h1 class="good">¡Eres LUCA!</h1>
+       <p>Guardas tus instrucciones en <b>ADN</b>, el <b>ARN</b> las lleva de un sitio a otro y las <b>proteínas</b> hacen el trabajo.</p>
+       <p>Así es por dentro todo ser vivo: bacterias, setas, plantas, animales… tú. Eres <b>LUCA</b>, el antepasado común de todos ellos.</p>
+       <p class="muted">Aquí acaba, de momento.</p>`,
+      [['Ver el Libro de la vida', () => showBook(true)], ['Empezar de nuevo', newGame, true]],
+    );
+  } else {
+    life.end('virus', 'Se convirtió en un virus: solo ARN, viviendo dentro de otras células.', S.time);
+    unlockPill('virus');
+    openModal(
+      `<div class="m-ic">🦠</div><h1>Te has convertido en un virus</h1>
+       <p>Seguir solo con ARN te hizo rápido, pero cada copia traía más errores. Tu ser se fue haciendo más pequeño y simple… hasta que ya no podía vivir solo.</p>
+       <p>Ahora vive <b>dentro de otras células</b>, usando lo que ellas fabrican.</p>
+       <p class="muted">Algunos científicos creen que los virus de ARN son restos de aquel mundo. No es una extinción: es otro destino.</p>`,
+      [['Ver el Libro de la vida', () => showBook(true)], ['Empezar de nuevo', newGame, true]],
+    );
+  }
+}
+
+// ---------- Guardar la partida ----------
+const SAVE = 'origen-partida-v1';
+const SKIP = new Set(['flyers', 'lipids', 'aminos', 'sparks', 'fx', 'bursts', 'soup', 'trans', 'nextCellRef', 'rateWin']);
+function saveGame() {
+  if (S.over || S.trans || S.ending || S.morph > 0 || S.time < 3) return;
+  const out = {};
+  for (const [k, v] of Object.entries(S)) if (!SKIP.has(k)) out[k] = v;
+  const strip = (x) => ({ ...x, cell: null });
+  out.strands = S.strands.map(strip);
+  out.cells = S.cells.map((c) => ({ ...c, from: null, strands: c.strands.map(strip) }));
+  out.run = { n: life.run.n, date: life.run.date };
+  try { localStorage.setItem(SAVE, JSON.stringify(out)); } catch { /* sin almacenamiento */ }
+}
+function loadGame() {
+  try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; }
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE); } catch { /* nada */ }
+}
+function newGame() {
+  clearSave();
+  location.reload();
+}
+function restore(d) {
+  const run = d.run;
+  delete d.run;
+  Object.assign(S, d, { flyers: [], lipids: [], aminos: [], sparks: [], fx: [], trans: null, paused: true, rateWin: { t: 0, from: d.total } });
+  for (const c of S.cells) for (const x of c.strands) x.cell = c;
+  // Lo que estaba en pantalla al guardar, que vuelva a salir.
+  if (S.stage === 0 && S.bubbleShown) S.bubbleShown = false;
+  if (S.stage === 1 && S.forkAsked && !S.fork) S.forkAsked = false;
+  if (S.up.plegar && !S.shape) S.needShape = true;
+  if (S.stage === 2 && S.dnaAsked && !S.dna) S.dnaAsked = false;
+  life.resume(run);
 }
 
 // ---------- Bucle ----------
-S.strands.push(makeStrand([0, 2, 1]));
-intro();
+const saved = loadGame();
+if (saved && !saved.over) restore(saved);
+else S.strands.push(makeStrand([0, 2, 1]));
+if (saved && !saved.over) resumeIntro();
+else intro();
 addEventListener('beforeunload', () => life.flush(S.time));
 window.origen = S;
 window.__world = world;
@@ -922,12 +1247,13 @@ window.__world = world;
 window.__resetBook = () => { life.flush = () => {}; try { localStorage.removeItem('origen-libro-v1'); } catch { /* nada */ } };
 
 // Avance rápido para pruebas (no se usa al jugar): __ff(segundos, jugar, 'grasa' | 'fuente').
-window.__ff = (sec, autoplay, fork = 'grasa', rescue = false, shape = 'muelle') => {
+window.__ff = (sec, autoplay, fork = 'grasa', rescue = false, shape = 'muelle', dna = 'adn') => {
   if (!modalEl.classList.contains('hidden') && !S.over) {
     if (S.stage === 0 && !S.done) closeModal();
   }
   for (let t = 0; t < sec; t += 1 / 30) {
     if (S.over) break;
+    if (S.ending) { if (autoplay) { S.ending.shown = true; endingModal(); } break; }
     if (autoplay) {
       if (S.bubbleShown && S.stage === 0) { closeModal(); startStage1(); }
       if (!S.fork && S.stage === 1 && S.cells.length >= 3 && S.paused && modalBox.className === 'fork') { closeModal(); choose(fork); }
@@ -941,10 +1267,16 @@ window.__ff = (sec, autoplay, fork = 'grasa', rescue = false, shape = 'muelle') 
       if (S.paused && modalBox.className === 'shape') { closeModal(); chooseShape(shape); }
       if (S.fatOn && Math.random() < 0.06) { const L = S.lipids.find((l) => !l.taken); if (L) catchFat(L, 0.5); }
       if (!rescue && S.forced && S.forced[0] === 'rescate') S.forced = ['nada'];
+      if (S.trans) { S.trans = { ...S.trans, shown: true }; startStage2(); }
+      if (S.paused && modalBox.className === '' && S.stage === 2) closeModal();
+      if (S.paused && modalBox.className === 'dna') { closeModal(); chooseDna(dna); }
+      if (S.stage === 2 && Math.random() < 0.15 && S.cells.length) for (let i = 0; i < S.grab; i++) feed(S.cells[0], true);
+      if (S.stage === 2 && Math.random() < 0.08) { const A = S.aminos.find((a) => !a.taken); if (A) catchAmino(A, 0.5); }
+      if (S.stage === 2 && Math.random() < 0.04) { const c = S.cells[0]; const p = c && c.strands.find((x) => x.parasite); if (p) c.strands.splice(c.strands.indexOf(p), 1); }
     }
     if (!S.paused) update(1 / 30);
   }
-  return { time: Math.round(S.time), etapa: S.stage, links: links(), evo: S.evoN, cadenas: allStrands().length, celulas: S.cells.length, divisiones: S.divisions, fork: S.fork, over: S.over, up: Object.keys(S.up).join(',') };
+  return { time: Math.round(S.time), etapa: S.stage, links: links(), evo: S.evoN, cadenas: allStrands().length, celulas: S.cells.length, prot: S.prot, amino: Math.floor(S.amino), err: +S.err.toFixed(2), dna: S.dna, ending: S.ending?.type, divisiones: S.divisions, fork: S.fork, over: S.over, up: Object.keys(S.up).join(',') };
 };
 
 let last = now();
@@ -953,7 +1285,15 @@ function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
   if (S.morph > 0) S.morph = Math.max(0, S.morph - dt);
-  else if (!S.paused) update(dt);
+  else if (S.trans) {
+    S.trans.t += dt;
+    if (S.trans.t > TRANS && !S.trans.shown) { S.trans.shown = true; transitionModal(); }
+  } else if (S.ending) {
+    S.ending.t += dt;
+    if (S.ending.t > 5.5 && !S.ending.shown) { S.ending.shown = true; endingModal(); }
+  } else if (!S.paused) update(dt);
+  S.saveT = (S.saveT || 0) + dt;
+  if (S.saveT > 5) { S.saveT = 0; saveGame(); }
   S.nextCellRef = S.stage === 1 ? nextCell() : null;
   world.frame(S, dt);
   uiAcc += dt;
