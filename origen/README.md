@@ -177,7 +177,84 @@ Tras "Plegarse", el jugador elige **cómo se pliega su cadena**. Las tres formas
 - La cámara encuadra siempre a tu ser (de cerca al principio, se aleja al crecer) y **la fuente queda siempre por debajo**, nunca encima.
 - Lípidos (cabeza y dos colas), chispas y links flotan en el agua; se clica sobre ellos igual que antes.
 
-## Etapa 2: las primeras proteínas → LUCA (hecha)
+## Feedback de la séptima ronda: hay que repensar el juego
+
+- Salió "¿Qué son esas cosas que…?" y justo encima la ventana de elegir evolución: el mensaje se perdió (dos ventanas a la vez).
+- Elegir muelle, trenzada o ramificada no sirve de nada: el juego es igual y acabas en el mismo sitio.
+- **Todas las partidas son iguales**, elijas lo que elijas.
+- La idea gusta, pero **los primeros 5 minutos no divierten y la confusión es enorme**.
+
+## Investigación: qué hacen bien otros incrementales
+
+Código leído: **Evolve** (pmotschmann/Evolve, open source, empieza justo con ARN y ADN en la sopa primordial), **A Dark Room** (doublespeakgames/adarkroom) y **Antimatter Dimensions** (descargado). Artículos: *The Math of Idle Games* (Pecorella), *Periodic Dilemma Generators*, la historia de A Dark Room.
+
+**1. Un botón, un problema.** A Dark Room empieza con un solo botón ("encender el fuego"). Cada cosa nueva llega como **respuesta a un problema que ya sientes**: el fuego se apaga → necesitas leña → llega alguien que construye → la leña no da abasto → carro. Nunca enseña algo antes de que lo necesites.
+**2. Nunca una ventana encima de otra.** A Dark Room cuenta todo en un registro de mensajes que no tapa nada; el juego no se para. Paperclips igual: lo nuevo aparece como un botón o un panel más.
+**3. Las elecciones cambian las reglas, no los números.** En Evolve, elegir animal, planta u hongo decide tu especie, y su rasgo **quita o cambia partes enteras del juego** (los carnívoros no tienen agricultura: sus parados cazan). En Plague Inc cada enfermedad tiene una regla propia (el virus muta solo, el hongo casi no se extiende, la bacteria aguanta): hay que jugarlas distinto. Un +25 % no se nota; una regla distinta, sí.
+**4. Dilemas periódicos.** Lo que engancha es tener una y otra vez una decisión con coste y beneficio visibles, que choca con otra y **sin ganadora clara** (seguro y poco contra arriesgado y mucho). Si hay una opción obviamente mejor, no hay decisión.
+**5. El cuello de botella va cambiando.** En los idle bien hechos lo que te frena cambia cada pocos minutos (en Paperclips: alambre → demanda → máquinas → ordenador). Cambia lo que haces con las manos, y eso es la sensación de avanzar.
+**6. Coste exponencial, producción lineal** (coste = base × 1,07^n): obliga a elegir en qué gastar. En Origen las evoluciones son gratis (se eligen de una lista): no hay economía, solo esperar a la barra.
+**7. Las partidas distintas vienen de rejugar.** Evolve, Cell to Singularity y Antimatter Dimensions se basan en reiniciar con algo ganado (genes, puntos, ramas nuevas desbloqueadas). A Dark Room esconde un final que solo se insinúa después de ganar una vez. Plague Inc desbloquea el siguiente tipo de enfermedad al ganar con el anterior.
+**8. Pierdes a gente en la puerta.** En A Dark Room hay quien se va antes de que el fuego ilumine la sala. Lo compensan con "zanahorias" constantes y una sorpresa justo cuando crees que lo entiendes todo.
+
+**Diagnóstico de Origen** (a la luz de lo anterior):
+- **Demasiadas cosas en 5 minutos**: links, plegar, copiar, grasa, chispas, parásitos, forma, protocélulas, división, fuente… sin que ningún problema te las pida. Por eso la confusión.
+- **Las elecciones son números** (más rápido, más copias): no cambian lo que haces con las manos. La forma del plegado solo cambia el dibujo y un porcentaje.
+- **Siempre clicas lo mismo** (bolitas que flotan); no hay dilemas ni algo en lo que gastar.
+- **Las ventanas se pisan** y paran el juego.
+
+**Direcciones posibles** (para decidir juntos, nada hecho):
+- **Un problema a la vez**, al estilo de A Dark Room: cada etapa arranca con un problema visible (te rompes, te comen, se acaba la comida) y la mecánica nueva es la solución.
+- **Formas con reglas propias** (estilo Plague Inc/Evolve): p. ej. muelle = se copia rápido pero se rompe; trenzada = no se rompe pero crece lenta y hay que alimentarla a mano; ramificada = atrapa sola pero los parásitos se le pegan. Cada una se juega distinto desde ese momento.
+- **Gastar en vez de elegir gratis**: las evoluciones cuestan lo que has recogido, con precio que sube, y compiten entre sí.
+- **Rejugar con sentido**: cada final desbloquea algo para la siguiente partida (una forma nueva, una ventaja, un camino), y el Libro de la vida enseña lo que te falta por descubrir.
+- **Mensajes sin ventanas**: un registro o globos que no paran el juego; las ventanas, solo para las decisiones de destino y nunca dos a la vez.
+
+## Nuevo rumbo: del ARN a la célula completa (decidido)
+
+- **Arco del juego**: empiezas como cadena de ARN y acabas como una célula completa, con sus orgánulos funcionando a la vista (ribosoma, mitocondria, Golgi, lisosomas, kinesinas que caminan por las carreteras del citoesqueleto). Lo de formar animales queda para más adelante.
+- **Mecánicas**: fuera te **mueves** para comer y esquivar (skill); dentro **construyes** orgánulos que convierten una cosa en otra (incremental); en la membrana **defiendes** (tower defense); las kinesinas llevan cargas por las carreteras que trazas (logística).
+- **Mutaciones al copiarte**: eliges 1 de 3 al azar, con rarezas; cambian tu forma y tus reglas desde el principio (cilios, flagelo, pseudópodos…).
+- **Seis finales**, según tus decisiones por el camino:
+
+| Decisión | Opción | Lleva a |
+|---|---|---|
+| 1. ¿Núcleo? | No | rama sin núcleo ↓ |
+| 2a. ¿De qué vives? | Calor y minerales de la fuente | **Arquea** |
+| | Comida del agua, rápida y pequeña | **Bacteria** |
+| 1. ¿Núcleo? | Sí: te tragas una bacteria (mitocondria) | rama con núcleo ↓ |
+| 2b. ¿Pared o membrana blanda? | Pared | 3a ↓ |
+| | Blanda (puedes tragar) | 3b ↓ |
+| 3a. ¿Te tragas un alga? | Sí (cloroplasto) | **Célula vegetal** |
+| | No: digieres por fuera | **Hongo** |
+| 3b. ¿Sola o con tus copias? | Sola, cazando | **Protista** (ameba) |
+| | Pegada a tus copias (colonia) | **Célula animal** |
+
+- Idea guardada: una **célula inventada** (de la fuente, come minerales y vive del calor) como final secreto.
+- Cada final se ve distinto y entra en el Libro de la vida; los que faltan se ven como huecos por descubrir.
+
+## Etapa 2 rehecha: aminoácidos → proteínas → trabajadoras que ves trabajar
+
+Feedback de la primera versión (commit `7c25fc0`, el punto de vuelta atrás): la barra seguía contando links (¿para qué cazar aminoácidos?), no se entendía para qué servían aminoácidos ni proteínas, los errores no influían en nada visible, el linaje no se entendía, nadie elegiría "solo ARN" tal como estaba escrito, el ADN no cambiaba nada que se viera, la barra "hacia LUCA" se llenaba y volvía a empezar (se sentía como un engaño) y el final era aburrido.
+
+Principio nuevo: **lo que importa se entiende por la mecánica, no por un texto**. Y: **nunca dos metas a la vez; una barra que se llena, cumple lo que promete**.
+
+- **La barra cuenta aminoácidos** (los links entran solos y pasan a segundo plano). Evoluciones espaciadas con cantidades fijas.
+- **El ribosoma se ve trabajar**: coge dos aminoácidos de los que tienes dentro y suelta una proteína, que nada hasta su puesto. Antes del ribosoma, los aminoácidos se amontonan dentro sin hacer nada.
+- **Cada evolución es un tipo de proteína con un trabajo visible**: 🫴 pescadoras (en la pared, atrapan aminoácidos que pasan) · 🛡️ defensoras (persiguen parásitos y los rompen) · ⚗️ enzimas (fabrican aminoácidos dentro) · 🧱 pared (los parásitos rebotan). Más proteínas de un tipo = más trabajo de ese tipo.
+- **Errores visibles**: algunas proteínas salen grises y se quedan quietas. Cada tipo nuevo alarga la receta y sube los errores.
+- **ADN o ARN como estrategias**: 🧬 ADN = unas proteínas se convierten en una biblioteca dorada en el centro, se acaban las grises (las que había se reciclan en aminoácidos) → construir LUCA. ⚡ ARN = "vivir ligera": sueltas lo que te sobra, te vuelves una cápsula pequeña y **juegas un final corto de virus**: clicas células para colarte en ellas y copiarte; cuantas más, mejor acaba.
+- **Sin linaje** (no se entendía): las células del fondo son paisaje.
+- **Construir LUCA en tres partes** que ves crecer y a las que decides mandar tus proteínas: pared doble (los parásitos ya no entran) · biblioteca (las enzimas fabrican el doble) · segundo ribosoma (fábrica doble). Mientras, llegan oleadas de parásitos que se comen las partes a medio hacer: una carrera con decisiones.
+
+**Cómo quedó implementada** (probada con las tres formas, los dos destinos, fuente con y sin rescate, y cargando una partida a medias):
+- Evoluciones de la etapa 2: ribosoma (obligatoria) → defensoras · enzimas · pared · ribosoma rápido. Cuestan 8, 60, 80, 95… aminoácidos: con el jugador automático salen cada ~25-35 s.
+- Las proteínas se ven por su trabajo: pescadoras = palitos amarillos en la pared; pared = placas naranjas; enzimas = rosquillas rosas; defensoras = octaedros azules que persiguen parásitos; rotas = bolas grises que caen al fondo.
+- Errores: 4 % con una sola tarea, +8 % por cada tarea nueva, +5 % con el ribosoma rápido y más cuantas más proteínas tienes (con la trenzada, un 25 % menos). Con 3 tareas y un 20 % de errores llega "¿Cómo vas a vivir?".
+- Partes de LUCA: pared doble 20, biblioteca 20, 2.º ribosoma 15 proteínas. Oleadas de 3 parásitos cada 20 s, que se comen proteínas de la parte que están mordiendo. Con el jugador automático, LUCA llega a los ~5,5 min de partida.
+- Final del virus: 60 s; empiezas con 3 cápsulas; cada célula infectada se llena en 3,5 s y devuelve 4 cápsulas.
+
+## Etapa 2: primera versión (sustituida)
 
 **Cómo quedó implementada** (probada de principio a fin con las tres formas y los dos caminos):
 - Tras elegir "fabricar tu propia grasa" (o rescatarte a tiempo), a los 30 s o con 6 protocélulas aparece *"Una de tus protocélulas está cambiando: llena la barra"*. Al llenarse, la cámara viaja a la que tiene más copias doradas, que brilla; las demás se apagan.

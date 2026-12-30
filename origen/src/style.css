@@ -159,3 +159,15 @@ body { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-seri
 /* Decisión ADN / ARN */
 #modal-box.dna { width: min(620px, 95vw); }
 .run .end.virus { color: #ffb38f; opacity: 1; }
+
+/* Etapa 2: proteínas rotas y las partes de LUCA */
+.counter .stats em.gray { color: #a9b1bd; }
+.counter .parts { display: flex; gap: 8px; justify-content: center; margin-top: 8px; pointer-events: auto; }
+.counter .parts button { font: inherit; color: #eaf6ff; background: rgba(255, 255, 255, .06); border: 1px solid rgba(140, 220, 255, .25);
+  border-radius: 14px; padding: 7px 10px; min-width: 118px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.counter .parts button b { font-size: 13px; font-weight: 900; }
+.counter .parts button small { font-size: 12px; opacity: .8; font-weight: 800; }
+.counter .parts button.on { border-color: #8dffb0; background: rgba(141, 255, 176, .14); box-shadow: 0 0 14px rgba(141, 255, 176, .35); }
+.counter .parts button.done { opacity: .6; cursor: default; border-color: rgba(141, 255, 176, .5); }
+.counter .parts .bar { width: 96px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .1); overflow: hidden; display: block; }
+.counter .parts .bar i { display: block; height: 100%; background: linear-gradient(90deg, #6fe0ff, #8dffb0); }

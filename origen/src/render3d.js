@@ -218,6 +218,14 @@ export class World {
         this.burst(p, fx.surprise === 'oro' ? 0xffd36b : fx.surprise === 'rota' ? 0x8a929e : 0xffffff, 16);
       }
       if (fx.type === 'kill' && fx.mesh) this.burst(fx.mesh, 0xff3d6a, 18);
+      if (fx.type === 'make' && fx.p && this.protVis?.get(fx.p)) this.burst(this.protVis.get(fx.p).position.clone().add(this.being.position), 0x8ff0c0, 6);
+      if (fx.type === 'bounce' && S.cells[0] && this.cellVis.get(S.cells[0])) {
+        const cv = this.cellVis.get(S.cells[0]);
+        this.burst(new THREE.Vector3(fx.dir.x, fx.dir.y, fx.dir.z).normalize().multiplyScalar(cv.r * 1.05).add(cv.g.getWorldPosition(new THREE.Vector3())), 0xffe7a3, 22);
+      }
+      if (fx.type === 'eat' && this.cellVis.get(fx.cellOf)) this.burst(this.cellVis.get(fx.cellOf).g.getWorldPosition(new THREE.Vector3()), 0xff3d6a, 8);
+      if (fx.type === 'part' && S.cells[0] && this.cellVis.get(S.cells[0])) this.burst(this.cellVis.get(S.cells[0]).g.getWorldPosition(new THREE.Vector3()), 0xbfffe0, 70);
+      if (fx.type === 'hostPop') this.burst(new THREE.Vector3(fx.h.x, fx.h.y, fx.h.z).add(this.being.position), 0xffb38f, 40);
       if (fx.type === 'lose' && this.cellVis.get(fx.cellOf)) this.burst(this.cellVis.get(fx.cellOf).g.getWorldPosition(new THREE.Vector3()), 0x8a929e, 14);
       if (fx.type === 'kill' && fx.cellOf && this.cellVis.get(fx.cellOf)) this.burst(this.cellVis.get(fx.cellOf).g.getWorldPosition(new THREE.Vector3()), 0xff3d6a, 18);
       if (fx.type === 'divide' && this.cellVis.get(fx.c)) this.burst(this.cellVis.get(fx.c).pos, 0xffe9a8, 30);
@@ -233,6 +241,7 @@ export class World {
     // Cámara: tu ser siempre llena la pantalla (al crecer, la cámara se aleja).
     const fov = (this.camera.fov * Math.PI) / 180;
     const want = Math.max(4.2, (radius / Math.tan(fov / 2)) * 1.12);
+    if (!this.camInit) { this.camInit = true; this.camDist = want; } // al cargar una partida, sin viaje
     this.camDist += (want - this.camDist) * Math.min(1, dt * 1.4);
     const k = Math.max(1, this.camDist / 12);
     // La cámara mira a tu ser (o, en la transición, a tu mejor protocélula).
@@ -439,7 +448,7 @@ export class World {
     return far + 0.5;
   }
 
-  // Etapa 2: tu mejor protocélula, grande, con su ribosoma y sus proteínas; tu linaje al fondo.
+  // Etapa 2: tu mejor protocélula, grande; dentro, el ribosoma y las proteínas, cada una en su puesto.
   frameStage2(S, dt) {
     const t = this.time;
     const c = S.cells[0];
@@ -455,10 +464,13 @@ export class World {
     }
     v.seen = true;
     const end = S.ending;
-    const q = end ? Math.min(1, end.t / 5) : 0;
+    const V = S.virusPlay;
+    const q = end ? Math.min(1, end.t / 5) : V ? 1 : 0;
     const ease = q * q * (3 - 2 * q);
-    let R = 3.2 + Math.min(1.3, S.prot / 120);
-    if (end?.type === 'virus') R *= 1 - 0.72 * ease;
+    const virus = end?.type === 'virus' || V;
+    const luca = end?.type === 'luca';
+    let R = 3.3 + Math.min(1, (S.prots?.length || 0) / 200);
+    if (virus) R *= 1 - 0.72 * ease;
     v.r += (R - v.r) * Math.min(1, dt * 2);
     v.pos.lerp(new THREE.Vector3(), Math.min(1, dt * 1.5));
     v.g.position.copy(v.pos);
@@ -466,16 +478,18 @@ export class World {
     v.bubble.rotation.z = 0;
     const u = v.bubble.userData.mat.uniforms;
     u.uTime.value = t;
-    const adn = S.dna === 'adn' ? Math.min(1, 1 - (S.slowT || 0) / 25) : 0;
-    const tint = new THREE.Color(1, 0.86, 0.55).lerp(new THREE.Color(0.62, 1, 0.86), adn * 0.35 + (end?.type === 'luca' ? 0.65 * ease : 0));
+    const tint = new THREE.Color(1, 0.86, 0.55).lerp(new THREE.Color(0.62, 1, 0.86), S.dna === 'adn' ? 0.25 : 0);
     u.uTint.value.copy(tint);
-    u.uAlpha.value = end?.type === 'virus' ? 1 - ease : 1;
-    // La pared, más discreta: lo importante ahora está dentro.
+    u.uAlpha.value = virus ? 1 - ease : 1;
     const hm = v.bubble.userData.headMat;
     if (!hm.transparent) { hm.transparent = true; hm.depthWrite = false; }
-    hm.opacity = 0.35 * (end?.type === 'virus' ? 1 - ease : 1);
-    // LUCA: una pared más gruesa (una segunda membrana).
-    if (end?.type === 'luca') {
+    hm.opacity = 0.2 * (virus ? 1 - ease : 1);
+    const wp = v.g.getWorldPosition(new THREE.Vector3());
+
+    // La pared doble de LUCA: crece según la vas construyendo.
+    const paredK = S.parts ? Math.min(1, S.parts.pared / 20) : 0;
+    const wallA = luca ? 1 : paredK;
+    if (wallA > 0) {
       if (!v.wall) {
         v.wall = makeBubble();
         const wm = v.wall.userData.headMat;
@@ -484,92 +498,265 @@ export class World {
         wm.transparent = true;
         v.g.add(v.wall);
       }
-      v.wall.userData.headMat.opacity = 0.8 * ease;
-      v.wall.scale.setScalar(v.r * (1.04 + 0.05 * ease));
+      v.wall.scale.setScalar(v.r * 1.08);
       const w = v.wall.userData.mat.uniforms;
       w.uTime.value = t + 3;
       w.uTint.value.setRGB(0.55, 1, 0.82);
-      w.uAlpha.value = ease;
-      if (!this.endBurst) { this.endBurst = true; this.burst(v.g.getWorldPosition(new THREE.Vector3()), 0xbfffe0, 90); }
+      w.uAlpha.value = wallA * 0.9;
+      v.wall.userData.headMat.opacity = 0.75 * wallA;
     }
-    // Virus: la burbuja se apaga y queda una cápsula pequeña.
-    if (end?.type === 'virus') {
+    if (luca && !this.endBurst) { this.endBurst = true; this.burst(wp, 0xbfffe0, 90); }
+    // El virus: la burbuja se apaga y queda una cápsula.
+    if (virus) {
       if (!v.capsid) { v.capsid = makeCapsid(); v.g.add(v.capsid); }
       v.capsid.scale.setScalar(Math.max(0.01, ease) * 1.1);
       v.capsid.rotation.y += dt * 0.7;
       v.capsid.rotation.x += dt * 0.3;
-      if (!this.endBurst && q > 0.5) { this.endBurst = true; this.burst(v.g.getWorldPosition(new THREE.Vector3()), 0xffb38f, 60); }
+      if (!this.endBurst && q > 0.5) { this.endBurst = true; this.burst(wp, 0xffb38f, 60); }
     }
-    // Cadenas dentro (en LUCA se ordenan en un anillo).
+
+    // Cadenas de ARN dentro (en LUCA, en un anillo ordenado).
     const own = c.strands.filter((s) => !s.parasite);
-    const sc = 0.3 * (v.r / 3.2);
+    const sc = 0.26 * (v.r / 3.3);
     own.forEach((s, j) => {
-      const sv = this.strandGroup(S, s, v.g, end?.type === 'virus' ? sc * (1 - 0.4 * ease) : sc);
+      const sv = this.strandGroup(S, s, v.g, virus ? sc * (1 - 0.3 * ease) : sc);
       const a = j * 2.39996 + t * 0.12;
-      const rr = v.r * 0.42 * Math.min(1, j);
-      const swirl = new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr * 0.8, Math.sin(a * 1.3) * rr * 0.4);
-      if (end?.type === 'luca') {
-        const b = (j / Math.max(1, own.length)) * TAU + t * 0.2;
-        swirl.lerp(new THREE.Vector3(Math.cos(b) * v.r * 0.35, 0, Math.sin(b) * v.r * 0.35), ease);
-      }
-      if (end?.type === 'virus') swirl.multiplyScalar(1 - ease);
-      sv.holder.position.copy(swirl);
+      const rr = v.r * 0.5 * Math.min(1, j);
+      const p = new THREE.Vector3(Math.cos(a) * rr, Math.sin(a) * rr * 0.8 + v.r * 0.15, Math.sin(a * 1.3) * rr * 0.4);
+      if (luca) { const b = (j / Math.max(1, own.length)) * TAU + t * 0.2; p.lerp(new THREE.Vector3(Math.cos(b) * v.r * 0.55, 0, Math.sin(b) * v.r * 0.55), ease); }
+      if (virus) p.multiplyScalar(1 - ease);
+      sv.holder.position.copy(p);
       sv.holder.rotation.y += sv.orbit.spin * dt;
     });
-    // El ribosoma.
-    if (S.ribo) {
-      if (!v.ribo) { v.ribo = makeRibosome(); v.g.add(v.ribo); this.burst(v.g.getWorldPosition(new THREE.Vector3()), 0xd9c4ff, 30); }
-      v.ribo.position.set(-v.r * 0.42, -v.r * 0.28, v.r * 0.3);
-      v.ribo.scale.setScalar((v.r / 3.2) * (1 + (c.pulse || 0) * 0.25) * (end?.type === 'virus' ? 1 - ease : 1));
+
+    // El ribosoma (y el segundo, que se va montando).
+    const riboPos = new THREE.Vector3(-v.r * 0.4, -v.r * 0.3, v.r * 0.25);
+    if (S.ribo && !V) {
+      if (!v.ribo) { v.ribo = makeRibosome(); v.g.add(v.ribo); this.burst(wp, 0xd9c4ff, 30); }
+      v.ribo.position.copy(riboPos);
+      const work = S.amino >= 2 ? 1 + 0.12 * Math.sin(t * 9) : 1; // late cuando trabaja
+      v.ribo.scale.setScalar((v.r / 3.3) * work * (virus ? 1 - ease : 1));
       v.ribo.rotation.y += dt * 0.4;
+    } else if (v.ribo) v.ribo.visible = false;
+    const riboK = S.parts ? Math.min(1, S.parts.ribo / 15) : 0;
+    const ribo2Pos = new THREE.Vector3(v.r * 0.42, -v.r * 0.3, v.r * 0.2);
+    if (riboK > 0) {
+      if (!v.ribo2) { v.ribo2 = makeRibosome(); v.g.add(v.ribo2); }
+      v.ribo2.position.copy(ribo2Pos);
+      v.ribo2.scale.setScalar((v.r / 3.3) * Math.max(0.05, riboK) * (riboK >= 1 && S.amino >= 2 ? 1 + 0.12 * Math.sin(t * 9 + 1) : 1));
+      v.ribo2.rotation.y -= dt * 0.4;
     }
-    // Las proteínas: bolitas plegadas de colores que flotan dentro.
-    if (!this.protMesh) {
-      const N = 220;
-      this.protMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 0), MAT.prot, N);
-      const pal = [0x8ff0c0, 0xffd38a, 0xff9fc2, 0x9fd0ff, 0xd3b3ff].map((h) => new THREE.Color(h));
-      this.protHome = Array.from({ length: N }, (_, i) => {
-        const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
-        this.protMesh.setColorAt(i, pal[i % pal.length]);
-        return { d, r: rand(0.3, 0.82), w: rand(0.05, 0.2) * (Math.random() < 0.5 ? -1 : 1), ph: rand(0, TAU) };
-      });
-      this.protMesh.count = 0;
-      this.being.add(this.protMesh);
+    // La biblioteca de ADN: una doble hélice dorada en el centro que crece con su parte.
+    if (S.dna === 'adn' && !luca) {
+      const libK = 0.45 + 0.55 * Math.min(1, (S.parts?.biblio || 0) / 20);
+      const n = Math.round(30 + 50 * libK);
+      if (!v.lib || v.libN !== n) {
+        if (v.lib) { v.g.remove(v.lib); dispose(v.lib); }
+        v.lib = buildBeing('muelle', n, { gold: true });
+        v.lib.position.copy(v.lib.userData.center).multiplyScalar(-1);
+        v.libHolder = v.libHolder || new THREE.Group();
+        v.libHolder.clear();
+        v.libHolder.add(v.lib);
+        v.g.add(v.libHolder);
+        v.libN = n;
+      }
+      const grow = Math.min(1, (S.time - (S.libT || 0)) / 2);
+      v.libHolder.scale.setScalar(0.32 * (v.r / 3.3) * Math.max(0.05, grow));
+      v.libHolder.rotation.y += dt * 0.3;
+    } else if (v.libHolder && luca) v.libHolder.rotation.y += dt * 0.3;
+
+    // Los aminoácidos que tienes: se amontonan dentro (hasta que alguien los use).
+    if (!this.stockMesh) {
+      this.stockMesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.13, 0), MAT.amino, 60);
+      this.stockHome = Array.from({ length: 60 }, () => ({ d: new THREE.Vector3(rand(-1, 1), rand(-1, 0.2), rand(-1, 1)).normalize(), r: rand(0.25, 0.75), ph: rand(0, TAU) }));
+      this.being.add(this.stockMesh);
     }
-    const pm = this.protMesh;
-    pm.count = Math.min(220, S.prot);
-    const m4 = new THREE.Matrix4(), qn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), axis = new THREE.Vector3(0, 1, 0);
-    const ps = (v.r / 3.2) * (end?.type === 'virus' ? 1 - ease : 1);
-    for (let i = 0; i < pm.count; i++) {
-      const h = this.protHome[i];
-      const p = h.d.clone().multiplyScalar(h.r * v.r).applyAxisAngle(axis, t * h.w + h.ph);
-      if (end?.type === 'luca') p.lerp(fib(i, pm.count).multiplyScalar(v.r * 0.7), ease);
+    const sm = this.stockMesh;
+    sm.count = V ? 0 : Math.min(60, Math.floor(S.amino));
+    const m4 = new THREE.Matrix4(), qn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < sm.count; i++) {
+      const h = this.stockHome[i];
+      const p = h.d.clone().multiplyScalar(h.r * v.r * 0.8).add(new THREE.Vector3(Math.sin(t + h.ph) * 0.1, Math.cos(t * 0.8 + h.ph) * 0.1, 0));
+      if (S.ribo) p.lerp(riboPos, 0.45); // se arriman al ribosoma, que los va cogiendo
       p.add(v.pos);
-      qn.setFromAxisAngle(axis, t * 0.5 + h.ph);
-      m4.compose(p, qn, one.clone().multiplyScalar(Math.max(0.01, ps)));
-      pm.setMatrixAt(i, m4);
+      qn.setFromEuler(new THREE.Euler(t + h.ph, t * 0.7, 0));
+      m4.compose(p, qn, one.clone().multiplyScalar(v.r / 3.3));
+      sm.setMatrixAt(i, m4);
     }
-    pm.instanceMatrix.needsUpdate = true;
-    this.drawParasites(c, v, t, dt, 3.2);
-    // Tu linaje al fondo: otras protocélulas, pequeñas y lejanas.
-    const nL = Math.min(14, S.lineage);
-    while (this.lin.length < nL) {
+    sm.instanceMatrix.needsUpdate = true;
+
+    // Las proteínas: cada una nada desde el ribosoma hasta su puesto.
+    this.frameProteins(S, v, dt, riboPos, ribo2Pos, ease, virus, luca);
+    this.drawParasites(c, v, t, dt, 3.3);
+    this.frameInvaders(S, v, dt);
+    this.frameHosts(S, dt);
+
+    // Paisaje: otras protocélulas, pequeñas y lejanas.
+    while (this.lin.length < 10) {
       const b = makeBubble();
       b.userData.home = new THREE.Vector3(rand(-34, 34), rand(-6, 14), rand(-60, -44));
       b.userData.ph = rand(0, TAU);
-      b.scale.setScalar(0.01);
+      b.scale.setScalar(1.6);
       this.scene.add(b);
       this.lin.push(b);
     }
     this.lin.forEach((b, i) => {
       const h = b.userData.home;
       b.position.set(h.x + Math.sin(t * 0.1 + b.userData.ph) * 1.5, h.y + Math.sin(t * 0.3 + b.userData.ph) * 0.8, h.z);
-      b.scale.setScalar(b.scale.x + ((i < nL ? 1.6 : 0.01) - b.scale.x) * Math.min(1, dt));
       const bu = b.userData.mat.uniforms;
       bu.uTime.value = t + i;
-      bu.uAlpha.value = 0.4;
+      bu.uAlpha.value = 0.35;
     });
-    return Math.max(3, v.r * 1.3);
+    return V ? 9.5 : Math.max(3, v.r * 1.3);
+  }
+
+  frameProteins(S, v, dt, riboPos, ribo2Pos, ease, virus, luca) {
+    const t = this.time;
+    if (!this.protGeo) {
+      const arm = new THREE.Group();
+      const PG = {
+        pesca: [new THREE.CylinderGeometry(0.045, 0.08, 0.55, 6), 0xffe066],
+        pared: [new THREE.CylinderGeometry(0.26, 0.26, 0.07, 6), 0xffc98a],
+        enzima: [new THREE.TorusGeometry(0.15, 0.055, 8, 16), 0xff9fc8],
+        defensa: [new THREE.OctahedronGeometry(0.19, 0), 0x8fc4ff],
+        broken: [new THREE.IcosahedronGeometry(0.15, 0), 0x7c8390],
+        'part:pared': [new THREE.CylinderGeometry(0.24, 0.24, 0.06, 6), 0xa8ffd8],
+        'part:biblio': [new THREE.SphereGeometry(0.12, 10, 8), 0xffd36b],
+        'part:ribo': [new THREE.SphereGeometry(0.12, 10, 8), 0xd9c4ff],
+        lib: [new THREE.SphereGeometry(0.13, 10, 8), 0xffd36b],
+        recycle: [new THREE.IcosahedronGeometry(0.15, 0), 0x7c8390],
+      };
+      this.protGeo = {};
+      for (const [k, [geo, col]] of Object.entries(PG)) this.protGeo[k] = { geo, mat: new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: k === 'broken' || k === 'recycle' ? 0.05 : 0.35, roughness: 0.4 }) };
+      this.protVis = new Map();
+      void arm;
+    }
+    const list = S.prots || [];
+    const par = [...v.parasites.values()];
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const p of list) {
+      const kind = p.broken && p.job !== 'recycle' ? 'broken' : p.job;
+      let m = this.protVis.get(p);
+      if (!m || m.userData.kind !== kind) {
+        const pos = m ? m.position.clone() : riboPos.clone().add(v.pos);
+        if (m) this.being.remove(m);
+        const G = this.protGeo[kind] || this.protGeo.broken;
+        m = new THREE.Mesh(G.geo, G.mat);
+        m.position.copy(pos);
+        m.userData = { kind, d: m?.userData?.d || new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-0.8, 0.8)).normalize(), ph: rand(0, TAU), r: rand(0.3, 0.6) };
+        if (p.bitten) this.burst(pos, 0x8a929e, 6);
+        this.being.add(m);
+        this.protVis.set(p, m);
+      }
+      const h = m.userData;
+      const R = v.r;
+      let target;
+      if (kind === 'pesca' || kind === 'pared' || kind === 'part:pared') {
+        // En la pared, mirando hacia fuera.
+        const rr = kind === 'part:pared' ? 1.06 : kind === 'pared' ? 1.0 : 0.98;
+        target = h.d.clone().multiplyScalar(R * rr);
+        m.quaternion.setFromUnitVectors(up, h.d);
+      } else if (kind === 'enzima') {
+        target = h.d.clone().multiplyScalar(R * h.r * 0.8);
+        m.rotation.x += dt * 2; m.rotation.y += dt * 1.3;
+      } else if (kind === 'defensa') {
+        // Patrulla; si hay parásitos, va a por el más cercano.
+        const near = par.length ? par.reduce((a, b) => (a.position.distanceTo(m.position) < b.position.distanceTo(m.position) ? a : b)) : null;
+        target = near ? near.getWorldPosition(new THREE.Vector3()).sub(this.being.position).sub(v.pos) : h.d.clone().multiplyScalar(R * 0.62).applyAxisAngle(up, t * 0.4 + h.ph);
+        m.rotation.y += dt * 3;
+      } else if (kind === 'part:biblio' || kind === 'lib') {
+        target = h.d.clone().multiplyScalar(R * (kind === 'lib' ? 0.05 : 0.28));
+      } else if (kind === 'part:ribo') {
+        target = ribo2Pos.clone().add(h.d.clone().multiplyScalar(0.35));
+      } else if (kind === 'recycle') {
+        target = riboPos.clone();
+      } else {
+        // Rota: se queda quieta, gris, cayendo poco a poco hacia el fondo.
+        target = new THREE.Vector3(h.d.x * R * 0.55, -R * 0.55 + h.d.y * 0.4, h.d.z * R * 0.4);
+      }
+      if (virus) target.multiplyScalar(1 - ease);
+      if (luca && !kind.startsWith('part')) target = fib(list.indexOf(p) % 200, Math.min(200, list.length)).multiplyScalar(R * 0.75);
+      target.add(v.pos);
+      const speed = kind === 'broken' ? 0.6 : kind === 'defensa' ? 2.2 : 1.6;
+      m.position.lerp(target, Math.min(1, dt * speed));
+      m.scale.setScalar((R / 3.3) * (virus ? Math.max(0.01, 1 - ease) : 1));
+    }
+    for (const [p, m] of this.protVis) {
+      if (!list.includes(p)) {
+        if (p.job === 'lib') this.burst(m.position.clone().add(this.being.position), 0xffd36b, 4);
+        this.being.remove(m);
+        this.protVis.delete(p);
+      }
+    }
+  }
+
+  // Parásitos que llegan de fuera: se acercan a la pared y rebotan… o entran.
+  frameInvaders(S, v, dt) {
+    if (!this.invVis) this.invVis = new Map();
+    for (const iv of S.invaders || []) {
+      let m = this.invVis.get(iv);
+      if (!m) { m = makeParasite(); m.userData.ref = iv; this.being.add(m); this.invVis.set(iv, m); }
+      const k = Math.max(0, Math.min(1, iv.t / iv.dur));
+      const d = new THREE.Vector3(iv.dir.x, iv.dir.y, iv.dir.z).normalize();
+      m.position.copy(d.multiplyScalar(v.r * (2.6 - 1.55 * k))).add(v.pos);
+      m.visible = iv.t >= 0;
+      m.rotation.y += dt * 2;
+      m.scale.setScalar(1.3 * (v.r / 3.3));
+    }
+    for (const [iv, m] of this.invVis) if (!(S.invaders || []).includes(iv)) { this.being.remove(m); this.invVis.delete(iv); }
+  }
+
+  // Final del virus: células alrededor en las que colarte.
+  frameHosts(S, dt) {
+    const V = S.virusPlay;
+    if (!this.hostVis) this.hostVis = new Map();
+    const t = this.time;
+    for (const h of V ? V.hosts : []) {
+      let hv = this.hostVis.get(h.id);
+      if (!hv) {
+        const g = new THREE.Group();
+        const b = makeBubble();
+        g.add(b);
+        const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 1), MAT.ribo.clone());
+        core.userData.base = MAT.ribo.color.clone();
+        g.add(core);
+        g.userData.ref = h;
+        this.being.add(g);
+        hv = { g, b, s: 0.01 };
+        this.hostVis.set(h.id, hv);
+      }
+      hv.g.userData.ref = h;
+      const want = h.state === 'gone' ? 0.01 : h.r * (1 + 0.35 * h.inf);
+      hv.s += (want - hv.s) * Math.min(1, dt * 3);
+      hv.g.position.set(h.x, h.y + Math.sin(t * 0.7 + h.id * 9) * 0.2, h.z);
+      hv.b.scale.setScalar(hv.s);
+      const core = hv.g.children[1];
+      core.scale.setScalar(hv.s * (1 + 0.8 * h.inf));
+      core.material.color.copy(core.userData.base).lerp(new THREE.Color(0xff8a5c), h.inf);
+      core.material.emissive?.copy(core.material.color).multiplyScalar(0.4 * h.inf);
+      const u = hv.b.userData.mat.uniforms;
+      u.uTime.value = t + h.id * 5;
+      u.uTint.value.setRGB(1, 0.86 - 0.5 * h.inf, 0.55 - 0.3 * h.inf);
+      u.uAlpha.value = 1;
+    }
+    for (const [id, hv] of this.hostVis) if (!V || !V.hosts.some((h) => h.id === id)) { this.being.remove(hv.g); this.hostVis.delete(id); }
+    // Tus cápsulas, dando vueltas alrededor de la tuya.
+    if (!this.capMesh) {
+      this.capMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 0), MAT.capsid, 60);
+      this.capMesh.count = 0;
+      this.being.add(this.capMesh);
+    }
+    const n = V ? Math.min(60, V.caps) : 0;
+    this.capMesh.count = n;
+    const m4 = new THREE.Matrix4(), qn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.39996 + t * 0.8;
+      const r = 1.8 + (i % 4) * 0.35;
+      qn.setFromEuler(new THREE.Euler(t + i, t * 0.6, 0));
+      m4.compose(new THREE.Vector3(Math.cos(a) * r, Math.sin(a * 1.3) * 0.8, Math.sin(a) * r * 0.6), qn, one);
+      this.capMesh.setMatrixAt(i, m4);
+    }
+    this.capMesh.instanceMatrix.needsUpdate = true;
   }
 
   drawParasites(c, v, t, dt, baseR) {
@@ -644,16 +831,19 @@ export class World {
     for (const f of S.flyers) {
       let m = this.flyVis.get(f);
       if (!m) {
-        m = new THREE.Mesh(f.amino ? (this.aminoGeo || (this.aminoGeo = new THREE.TetrahedronGeometry(0.17, 0))) : linkGeo, f.amino ? MAT.amino : f.fat ? MAT.fat : MAT.base[f.k ?? 0]);
-        const from = f.from ? new THREE.Vector3(f.from.x * k, f.from.y * k, f.from.z * k) : new THREE.Vector3(rand(-9, 9) * k, rand(-8, -4) * k, rand(-4, 0) * k);
+        if (f.virus || f.virusBack) m = new THREE.Mesh(this.capGeo || (this.capGeo = new THREE.IcosahedronGeometry(0.22, 0)), MAT.capsid);
+        else m = new THREE.Mesh(f.amino ? (this.aminoGeo || (this.aminoGeo = new THREE.TetrahedronGeometry(0.17, 0))) : linkGeo, f.amino ? MAT.amino : f.fat ? MAT.fat : MAT.base[f.k ?? 0]);
+        let from = f.from ? new THREE.Vector3(f.from.x * k, f.from.y * k, f.from.z * k) : new THREE.Vector3(rand(-9, 9) * k, rand(-8, -4) * k, rand(-4, 0) * k);
+        if (f.virus) from = this.being.position.clone();
+        if (f.virusBack) from = new THREE.Vector3(f.from.x, f.from.y, f.from.z).add(this.being.position);
         m.userData.from = from;
         this.scene.add(m);
         this.flyVis.set(f, m);
       }
       const target = this.flyTarget(S, f);
-      const q = Math.min(1, f.t / f.dur);
+      const q = Math.max(0, Math.min(1, f.t / f.dur));
       m.position.lerpVectors(m.userData.from, target, q * q * (3 - 2 * q));
-      m.scale.setScalar(k * (f.fat ? 1.1 : f.amino ? 1 : 0.42));
+      m.scale.setScalar(f.virus || f.virusBack ? 1 : k * (f.fat ? 1.1 : f.amino ? 1 : 0.42));
       m.userData.last = target;
     }
     for (const [f, m] of this.flyVis) {
@@ -666,6 +856,8 @@ export class World {
   }
   flyTarget(S, f) {
     const p = new THREE.Vector3();
+    if (f.virus) return new THREE.Vector3(f.host.x, f.host.y, f.host.z).add(this.being.position);
+    if (f.virusBack) return this.being.position.clone();
     if (f.fat && S.stage === 0) {
       const d = this.shellDirs[Math.min(this.RING - 1, f.slot ?? 0)];
       return d.clone().multiplyScalar(this.shellR).add(this.being.position);
@@ -701,6 +893,22 @@ export class World {
       if (d < bd) { bd = d; best = m; }
     }
     if (best && bd < 38) return { type: 'amino', ref: best.userData.ref };
+    if (S.virusPlay && this.hostVis) {
+      for (const hv of this.hostVis.values()) {
+        const h = hv.g.userData.ref;
+        if (h.state !== 'ok') continue;
+        if (this.ray.ray.intersectsSphere(new THREE.Sphere(hv.g.getWorldPosition(new THREE.Vector3()), hv.s * 1.1))) return { type: 'host', ref: h };
+      }
+      return null;
+    }
+    if (this.invVis) {
+      const iv = hit([...this.invVis.values()]);
+      if (iv) {
+        let o = iv.object;
+        while (o && !o.userData.ref) o = o.parent;
+        if (o) return { type: 'invader', ref: o.userData.ref, pos: o.getWorldPosition(new THREE.Vector3()) };
+      }
+    }
     for (const cv of this.cellVis.values()) {
       const p = hit([...cv.parasites.values()]);
       if (p) {
