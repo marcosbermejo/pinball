@@ -125,6 +125,16 @@ npm run dev   # http://localhost:5173 (en esta máquina se lanza en el 5190)
 - **Se puede jugar sin copiarse nunca** (corregido: antes era una trampa: un tope de 70 links con un aviso, y la grasa solo aparecía con 6 copias). Ahora la grasa aparece con 6 copias **o** al llevar 600 links atrapados, así que una sola cadena también llega a la burbuja (más despacio). En pantalla la cadena no pasa de 200 links, pero todo lo que atrapas cuenta igual, sin avisos. Principio: **si el juego te deja elegir un camino, ese camino tiene que funcionar**.
 - **Elegir una evolución son dos pasos**: primero marcas una opción y luego pulsas **Continuar**. Además, durante el primer medio segundo de la ventana los clics no cuentan. Así no se elige sin querer mientras clicas.
 
+## Hecho en la sexta ronda de feedback (primera partida en 3D)
+
+- **Iconos de las formas neutros**: el 🌿 de la ramificada delataba "vas a ser planta". Ahora son tres dibujitos de la propia forma (muelle, dos cables trenzados, un nudo con brazos), sin pistas del destino. Principio: **las opciones describen lo que eres ahora, no en qué te convertirás**.
+- **Animación de cambio de forma**: al elegir, tu ser se encoge girando, destello, y vuelve a crecer ya con la forma nueva (2,6 s). Mientras dura, el juego espera y los clics no cuentan.
+- **Las tres formas se distinguen desde 30 links** (antes, hasta los 40 links las tres eran la misma horquilla y no se veía el cambio).
+- **Grasa más rápida**: sale más grasa flotando y **tus copias también abrazan la grasa que pasa cerca** (cuantas más copias, más grasa). Antes la burbuja tardaba tanto que se llegaba a 10.000 links.
+- **Links voladores más pequeños** que la grasa.
+- **La grasa no se pierde**: al formar la protocélula, tus 80 de grasa son su pared; el contador empieza de cero porque cuenta la grasa nueva para dividirse. Ahora el juego lo dice.
+- **La barra de evolución nunca tarda más de unos 20 s** a tu ritmo actual (en las protocélulas ganas menos links por segundo y la barra se hacía eterna).
+
 ## Replanteamiento visual (hecho: el juego ya es 3D)
 
 Problema: el dibujo era una pequeña simulación física (cada link un punto que sigue al de delante, la cabeza nadando libre, la pantalla sin cámara). Nada estaba "diseñado": cada novedad (copias, cadena larga, burbuja, bordes) rompía la composición y había que poner parches (empujar desde los bordes, apretar los links), y por eso acababa viéndose pequeño y lejano.

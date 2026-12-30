@@ -151,3 +151,7 @@ body { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-seri
 /* Elección de forma */
 #modal-box.shape { width: min(720px, 95vw); }
 .choice .d.real { font-size: 12px; opacity: .6; margin-top: 8px; font-style: italic; }
+
+/* Iconos dibujados de las formas del plegado */
+.shape-ic { color: #9fdcff; display: flex; justify-content: center; }
+.choice.sel .shape-ic { color: #ffe7a3; }

@@ -158,7 +158,12 @@ export class World {
   kindOf(S, s) {
     if (s.parasite) return 'parasite';
     if (!S.up.plegar) return 'strand';
+    // Durante el cambio de forma, la primera mitad aún es la forma vieja.
+    if (S.stage === 0 && this.morphP(S) < 0.5) return 'hairpin';
     return S.shape || 'hairpin';
+  }
+  morphP(S) {
+    return S.morph > 0 ? 1 - S.morph / (S.morphDur || 1) : 1;
   }
   nVisual(S, s) {
     if (S.stage === 0 && s === S.strands[0] && !S.copyAt) return Math.min(2000, s.ks.length + S.bank);
@@ -283,7 +288,20 @@ export class World {
       const v = this.strandGroup(S, hero, this.being, 1);
       heroR = v.radius;
       v.holder.position.set(0, 0, 0);
-      v.holder.rotation.y += v.orbit.spin * dt;
+      // Cambio de forma: se encoge girando deprisa, destello, y crece ya con la forma nueva.
+      const p = this.morphP(S);
+      let spin = v.orbit.spin;
+      if (p < 1) {
+        if (p < 0.5) { const q = p * 2; v.holder.scale.multiplyScalar(1 - 0.85 * q * q); spin += 14 * q; this.morphFlash = false; }
+        else {
+          if (!this.morphFlash) { this.morphFlash = true; this.burst(this.being.position.clone(), 0xfff3c4, 60); this.burst(this.being.position.clone(), 0x9fe8ff, 40); }
+          const q = (p - 0.5) * 2;
+          const back = 1 + 2.2 * Math.pow(q - 1, 3) + 1.2 * Math.pow(q - 1, 2); // crece pasándose un poco y vuelve
+          v.holder.scale.multiplyScalar(Math.max(0.15, back));
+          spin += 6 * (1 - q);
+        }
+      }
+      v.holder.rotation.y += spin * dt;
       v.holder.rotation.z = Math.sin(t * 0.4) * 0.1;
     }
     let outer = heroR;
@@ -443,7 +461,7 @@ export class World {
       let m = this.flyVis.get(f);
       if (!m) {
         m = new THREE.Mesh(linkGeo, f.fat ? MAT.fat : MAT.base[f.k ?? 0]);
-        const from = f.from ? new THREE.Vector3(f.from.x * k, f.from.y * k, f.from.z * k) : new THREE.Vector3(rand(-9, 9) * k, rand(-8, -4) * k, rand(-4, 2) * k);
+        const from = f.from ? new THREE.Vector3(f.from.x * k, f.from.y * k, f.from.z * k) : new THREE.Vector3(rand(-9, 9) * k, rand(-8, -4) * k, rand(-4, 0) * k);
         m.userData.from = from;
         this.scene.add(m);
         this.flyVis.set(f, m);
@@ -451,7 +469,7 @@ export class World {
       const target = this.flyTarget(S, f);
       const q = Math.min(1, f.t / f.dur);
       m.position.lerpVectors(m.userData.from, target, q * q * (3 - 2 * q));
-      m.scale.setScalar(k * (f.fat ? 1.1 : 0.9));
+      m.scale.setScalar(k * (f.fat ? 1.1 : 0.42));
       m.userData.last = target;
     }
     for (const [f, m] of this.flyVis) {

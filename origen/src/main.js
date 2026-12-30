@@ -173,7 +173,7 @@ function evoOptions() {
 function nextEvo() {
   S.evoN++;
   S.evoFrom = S.total;
-  S.evoAt = Math.max(S.total + 5, evoNeed(S.evoN));
+  S.evoAt = S.total + Math.max(5, Math.min(evoNeed(S.evoN) - S.total, Math.max(60, S.rate * 22)));
 }
 function showEvolution() {
   if (modalOpen()) return;
@@ -338,7 +338,7 @@ function startStage1() {
   S.evoAt = S.total + 60;
   life.step('🫧', 'Protocélula', S.time);
   unlockPill('szostak');
-  say('Tu casa', 'la comida entra con dificultad… y tienes que crecer');
+  say('Tu casa', `tus ${RING} de grasa son ahora su pared; para dividirte necesitarás grasa nueva`);
 }
 
 function divide(c) {
@@ -474,12 +474,20 @@ function choose(c) {
 }
 
 // ---------- Decisión de destino: la forma del plegado ----------
+const MORPH = 2.6; // segundos que dura el cambio de forma
+// Iconos dibujados de cada forma (describen la forma, no el destino).
+const SVG = (d) => `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const SHAPE_ICON = {
+  muelle: SVG('<path d="M14 8c10-4 22 2 20 6s-20 2-20 6 22 2 20 6-20 2-20 6 22 2 20 6-10 6-20 4"/>'),
+  trenzada: SVG('<path d="M18 6c0 6 12 8 12 14s-12 8-12 14 12 8 12 8"/><path d="M30 6c0 6-12 8-12 14s12 8 12 14-12 8-12 8"/>'),
+  ramificada: SVG('<circle cx="24" cy="26" r="3.5"/><path d="M24 22.5V12m0 0-5-5m5 5 5-5M21 28l-9 7m0 0-1 7m1-7-7-1M27 28l9 7m0 0 1 7m-1-7 7-1"/>'),
+};
 const SHAPES = [
-  { id: 'muelle', icon: '🌀', name: 'Muelle', now: 'Se copia antes: más copias, más deprisa.',
+  { id: 'muelle', icon: '➰', svg: 'muelle', name: 'Muelle', now: 'Se copia antes: más copias, más deprisa.',
     real: 'Una hélice larga y flexible que se enrolla sobre sí misma.', path: 'Camino de la información' },
-  { id: 'trenzada', icon: '🪢', name: 'Trenzada', now: 'Más resistente: menos copias defectuosas, y los parásitos le hacen menos daño.',
+  { id: 'trenzada', icon: '🧶', svg: 'trenzada', name: 'Trenzada', now: 'Más resistente: menos copias defectuosas, y los parásitos le hacen menos daño.',
     real: 'Se retuerce sobre sí misma, como el ADN cuando es muy largo: compacta y dura.', path: 'Camino de la resistencia' },
-  { id: 'ramificada', icon: '🌿', name: 'Ramificada', now: 'Hace varios trabajos a la vez: atrapa más links, y algo de grasa sola.',
+  { id: 'ramificada', icon: '✳️', svg: 'ramificada', name: 'Ramificada', now: 'Hace varios trabajos a la vez: atrapa más links, y algo de grasa sola.',
     real: 'Varios brazos desde un nudo, como el ARN de transferencia: cada brazo, un trabajo.', path: 'Camino de la autosuficiencia' },
 ];
 function shapeChoice() {
@@ -490,7 +498,7 @@ function shapeChoice() {
   modalBox.innerHTML = `<div class="m-kicker">Decisión de destino</div><h1>¿Cómo se pliega tu cadena?</h1>
     <p class="muted">Su forma decidirá qué puede hacer… y en qué ser se convertirá. Esta elección es para siempre.</p>
     <div class="choices n3">${SHAPES.map((x) => `<button class="choice" data-sh="${x.id}">
-      <div class="ic">${x.icon}</div><div class="p">${x.path}</div><div class="t">${x.name}</div>
+      <div class="ic shape-ic">${SHAPE_ICON[x.svg]}</div><div class="p">${x.path}</div><div class="t">${x.name}</div>
       <div class="d">${x.now}</div><div class="d real">${x.real}</div></button>`).join('')}</div>
     <div class="m-actions"><button class="m-btn primary" id="shape-go" disabled>Elige una forma</button></div>`;
   modalEl.classList.remove('hidden');
@@ -509,6 +517,8 @@ function shapeChoice() {
 function chooseShape(id) {
   const x = SHAPES.find((y) => y.id === id);
   S.shape = id;
+  S.morphDur = MORPH;
+  S.morph = MORPH; // tu ser cambia de forma (animación); los clics esperan a que acabe
   if (id === 'muelle' && S.copyAt) S.copyAt = 22;
   if (id === 'ramificada') { S.autoMult *= 1.5; S.fatAuto = Math.max(S.fatAuto, 0.25); }
   life.step(x.icon, `Se pliega en forma de ${x.name.toLowerCase()}`, S.time);
@@ -595,7 +605,7 @@ document.getElementById('learn-btn').addEventListener('click', showLesson);
 
 // ---------- Clic ----------
 cv.addEventListener('pointerdown', (e) => {
-  if (S.paused) return;
+  if (S.paused || S.morph > 0) return;
   S.lastCanvasClick = now();
   const x = e.clientX, y = e.clientY;
   const hit = world.pick(x, y, S);
@@ -755,13 +765,15 @@ function update(dt) {
     say('¿Qué son esas cosas amarillas que flotan?', 'tócalas');
     unlockPill('grasa');
   }
-  const fatRate = (S.stage === 1 ? 2 : 2.2) * S.fatBoost * (S.fork === 'fuente' ? 2 : 1) * S.vent;
-  if (S.fatOn && (S.stage === 1 || !S.done) && S.lipids.filter((l) => !l.taken).length < 12 && Math.random() < dt * fatRate) {
+  const fatRate = (S.stage === 1 ? 2 : 3.6) * S.fatBoost * (S.fork === 'fuente' ? 2 : 1) * S.vent;
+  if (S.fatOn && (S.stage === 1 || !S.done) && S.lipids.filter((l) => !l.taken).length < 18 && Math.random() < dt * fatRate) {
     S.lipids.push({ x: rand(-9, 9), y: -8.5, z: rand(-3, 2), vx: rand(-0.15, 0.15), vy: rand(0.9, 1.5) * (S.fatBoost > 1 ? 1.3 : 1), a: rand(0, TAU), va: rand(-1, 1) });
   }
   for (const l of S.lipids) { l.x += l.vx * dt; l.y += l.vy * dt; l.a += l.va * dt; }
   S.lipids = S.lipids.filter((l) => !l.taken && l.y < 9);
-  if (S.fatAuto && S.fatOn && Math.random() < S.fatAuto * dt) {
+  // Tus copias también abrazan la grasa que pasa cerca: cuantas más copias, más grasa.
+  const copyFat = S.stage === 0 && !S.done ? 0.03 * Math.max(0, S.strands.length - 1) : 0;
+  if (S.fatOn && (S.fatAuto || copyFat) && Math.random() < (S.fatAuto + copyFat) * dt) {
     const L = S.lipids.find((l) => !l.taken && l.y > -6);
     if (L) catchFat(L, 1.1);
   }
@@ -940,7 +952,8 @@ let uiAcc = 0;
 function loop(t) {
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
-  if (!S.paused) update(dt);
+  if (S.morph > 0) S.morph = Math.max(0, S.morph - dt);
+  else if (!S.paused) update(dt);
   S.nextCellRef = S.stage === 1 ? nextCell() : null;
   world.frame(S, dt);
   uiAcc += dt;

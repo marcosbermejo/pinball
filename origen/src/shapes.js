@@ -150,17 +150,18 @@ function buildHairpin(pairs, o) {
 
 // 🌀 Muelle: la doble hélice sigue el camino de un muelle; con más links, da más vueltas.
 function buildSpring(pairs, o) {
-  if (pairs <= 20) return buildHairpin(pairs, o);
+  if (pairs <= 6) return buildHairpin(pairs, o);
   const g = new THREE.Group();
   const ins = instancer();
-  const turns = pairs / 28;
-  const h = Math.min(7.5, 2 + pairs * 0.012);
+  const turns = Math.max(1.6, pairs / 28); // con pocos links ya se ve enrollado
+  const h = Math.min(7.5, Math.max(3.2, 2 + pairs * 0.012));
   const pts = [];
   const M = Math.max(16, Math.ceil(turns * 12));
   for (let i = 0; i <= M; i++) {
     const t = i / M;
     const a = t * turns * TAU;
-    pts.push(new THREE.Vector3(Math.cos(a) * 1.3, (t - 0.5) * h, Math.sin(a) * 1.3));
+    const rr = Math.min(1.3, 0.75 + pairs * 0.012);
+    pts.push(new THREE.Vector3(Math.cos(a) * rr, (t - 0.5) * h, Math.sin(a) * rr));
   }
   const tip = helixAlong(g, ins, new THREE.CatmullRomCurve3(pts), pairs, 0.3, backboneFor(o));
   return finish(g, ins, tip, o.gold ? MAT.gold : MAT.phos);
@@ -168,14 +169,14 @@ function buildSpring(pairs, o) {
 
 // 🪢 Trenzada: varios tramos de hélice retorcidos unos sobre otros, como un cable. Con más links engorda.
 function buildTwisted(pairs, o) {
-  if (pairs <= 20) return buildHairpin(pairs, o);
+  if (pairs <= 6) return buildHairpin(pairs, o);
   const g = new THREE.Group();
   const ins = instancer();
   const ropes = Math.min(8, Math.max(2, 2 * Math.ceil((pairs * 0.072) / 9)));
-  const per = Math.max(8, Math.floor(pairs / ropes));
-  const h = Math.min(8, 1.2 + per * 0.3 * 0.42);
-  const rs = 0.55 + 0.16 * ropes;
-  const turns = (per * 0.3) / Math.sqrt((TAU * rs) ** 2 + 2.4 ** 2);
+  const per = Math.max(5, Math.floor(pairs / ropes));
+  const h = Math.min(8, Math.max(3.6, 1.2 + per * 0.3 * 0.42)); // alargada, como un cable
+  const rs = ropes === 2 ? 0.42 : 0.55 + 0.16 * ropes;
+  const turns = Math.max(0.9, (per * 0.3) / Math.sqrt((TAU * rs) ** 2 + 2.4 ** 2)); // se nota la trenza aunque sea corta
   let tip = null;
   for (let j = 0; j < ropes; j++) {
     const pts = [];
@@ -201,12 +202,12 @@ function armCurve(origin, dir, len, seed) {
   return new THREE.CatmullRomCurve3(pts);
 }
 function buildBranched(pairs, o) {
-  if (pairs <= 20) return buildHairpin(pairs, o);
+  if (pairs <= 6) return buildHairpin(pairs, o);
   const g = new THREE.Group();
   const ins = instancer();
   const mat = backboneFor(o);
-  const L = pairs < 120 ? 14 : pairs < 400 ? 12 : 10;
-  const segs = Math.min(110, Math.ceil(pairs / L));
+  const L = pairs < 40 ? 7 : pairs < 120 ? 14 : pairs < 400 ? 12 : 10;
+  const segs = Math.max(3, Math.min(110, Math.ceil(pairs / L))); // al menos tres brazos
   const primaries = Math.min(9, segs);
   const tips = [];
   let tip = null;
@@ -215,7 +216,7 @@ function buildBranched(pairs, o) {
     const r = Math.sqrt(1 - y * y);
     const a = i * 2.39996;
     const dir = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).normalize();
-    const len = Math.max(6, Math.round(L * (0.85 + 0.3 * ((i * 37) % 10) / 10)));
+    const len = Math.max(5, Math.round(L * (0.85 + 0.3 * ((i * 37) % 10) / 10)));
     const start = dir.clone().multiplyScalar(0.6);
     const t = helixAlong(g, ins, armCurve(start, dir, len * 0.3, i * 1.7), len, i * 1.7, mat);
     if (!tip) tip = t;
